@@ -53,7 +53,7 @@
   /* 중복 제거 */
   LEXICON = LEXICON.filter(function (w, i, a) { return a.indexOf(w) === i; });
 
-  var SEP = "[ \\t\\u3000.·•*_\\-~/|,ㆍ'\"`^+]{1,3}";
+  var SEP = "(?:[ \\t\\u3000.·•*_\\-~/|,ㆍ'\"`^+&♡♥☆★✓✔︎]|\\p{Extended_Pictographic}|\\uFE0F){1,3}";
   var JOSA1 = '(?:이|가|을|를|은|는|도|의|로|으로|와|과|만|께서|께|의)';
 
   /* ── 1. 정규화 + 위치 지도 ───────────────────────────── */
@@ -129,7 +129,7 @@
 
   /* 기호로 한 글자씩 끊어 쓴 음절 결합: 국.내.최.고 → 국내최고, 수.술.후 → 수술후, 노.폐.물 → 노폐물.
      공백은 제외하고 문장부호 계열만 이어 붙인다. 문장 끝(마침표 뒤 공백)은 건드리지 않는다. */
-  var SYLLABLE_DOT = /([가-힣])[.·•*_^+\-~\/|]{1,2}(?=[가-힣])/g;
+  var SYLLABLE_DOT = /([가-힣])(?:[.·•*_^+\-~\/|&]|\p{Extended_Pictographic}|\uFE0F){1,2}(?=[가-힣])/gu;
   function joinSyllableDots(cells) {
     for (var pass = 0; pass < 8; pass++) {
       var s = str(cells), out = [], last = 0, m, found = false;
@@ -149,7 +149,7 @@
   }
 
   var JOIN_RES = LEXICON.map(function (w) {
-    return new RegExp(w.split('').join('(?:' + SEP + ')?'), 'g');
+    return new RegExp(w.split('').join('(?:' + SEP + ')?'), 'gu');
   });
   function joinObfuscated(cells) {
     for (var r = 0; r < JOIN_RES.length; r++) {
@@ -158,7 +158,7 @@
         if (m[0] === word) return null;                         /* 이미 붙어 있음 */
         var prev = s[m.index - 1];
         if (prev && HANGUL.test(prev)) return null;             /* 보완 치료 → 완치 로 붙이지 않음 */
-        var onlySpace = /^[^\\S]*$/.test(m[0].replace(new RegExp('[' + word + ']', 'g'), ''));
+        var onlySpace = /^\s*$/.test(m[0].replace(new RegExp('[' + word + ']', 'g'), ''));
         if (onlySpace) {                                         /* 띄어쓰기만 끼운 경우는 뒤도 단어 경계여야 함 */
           var rest = s.slice(m.index + m[0].length, m.index + m[0].length + 3);
           if (rest && HANGUL.test(rest[0]) && !(new RegExp('^' + JOSA1 + '(?![가-힣])').test(rest))) return null;
@@ -182,6 +182,11 @@
     [/肌/g, function () { return '피부'; }],
     /* 무(無)부작용 → 부작용 없음 */
     [/무\s*부작용/g, function () { return '부작용 없음'; }],
+    /* 초성 우회: ㅂㅈㅇ(부작용)·ㅇㅊ(완치)·ㅈㅂ(재발) — 앞뒤가 한글 낱자가 아닐 때만 */
+    [/(?<![ㄱ-ㅎㅏ-ㅣ])ㅂㅈㅇ(?![ㄱ-ㅎㅏ-ㅣ])/g, function () { return '부작용'; }],
+    [/(?<![ㄱ-ㅎㅏ-ㅣ])ㅇㅊ(?=\s*(?:보장|율|률|사례|가능))/g, function () { return '완치'; }],
+    /* 공집합·영 기호: 부작용 Ø·∅ → 부작용 0 (아래 '부작용 0 → 없음'으로 이어짐) */
+    [/[ØøØ∅⌀]/g, function () { return '0'; }],
     /* 영문 표기 */
     [/(?<![A-Za-z])whitening(?![A-Za-z])/gi, function () { return '화이트닝'; }],
     /* 숫자 모양 우회: 1OO%·l0O% → 100% */
@@ -221,21 +226,25 @@
   /* ── 2. 문맥 필터 ─────────────────────────────────────── */
   /* 주장형: 바로 뒤 서술어가 부정이면 지적하지 않는다(완치를 보장하지 않습니다) */
   var CLAUSE_CUT = /[.!?\n,;]|(?:하며|이며|하며|하고|이고|되어|되고|해서|라서|니까|으니|하니|지만|는데)/;
-  var NEG_AFTER = /^(?:[^.!?\n,;]{0,20}?)(?:지\s*(?:않|못)|(?:수|리)\s*(?:는\s*)?(?:없|있)|아니|아닙|않습|않아|않는다|불가|금지|위반|불법|위법|처벌|과태료|제한(?:될|됩)|금지|주의하|조심|삼가|피하|쓰지\s*(?:않|마)|사용할\s*수\s*없|사용하지|하지\s*마|단정할\s*수|장담하지|게시하지|진행하지|드릴\s*수\s*없|말씀드릴\s*수|허용되지|해당하지|어렵|안\s*됩|안\s*되|표방할\s*수\s*없|쓸\s*수\s*없)/;
+  var NEG_AFTER = /^(?:(?:이|가|은|는|도)?\s*(?:전혀\s*)?없(?:습니다|어요|다|음|으며|는\s*(?:제품|식품|약))|[^.!?\n,;]{0,20}?(?:(?:지|진)\s*(?:는\s*|도\s*)?(?:않|못)|(?:이|가|은|는)\s*(?:전혀\s*)?없(?:습니다|어요|다|음)|(?:수|리)\s*(?:는\s*|도\s*)?없|아니|아닙|않습|않아|않는다|불가|금지|위반|불법|위법|처벌|과태료|제한(?:될|됩)|주의하|조심|삼가|피하|쓰지\s*(?:않|마)|사용할\s*수\s*없|사용하지|하지\s*마|단정할\s*수|장담하지|게시하지|진행하지|드릴\s*수\s*없|말씀드릴\s*수|허용되지|해당하지|어렵|안\s*됩|안\s*되|표방할\s*수\s*없|쓸\s*수\s*없))/;
   /* 부재형(부작용이 없다): 없다 자체가 주장이므로 "…없다고 단정할 수 없다" 같은 메타부정만 걸러낸다 */
   var META_NEG = /^(?:습니다|다|음|어요|는|은)?\s*(?:고|는|다는|다고|단|다는\s*것)?\s*(?:것은?|것이|시술은?|제품은?|치료는?|약은?|수술은?|화장품은?|성분은?|의약품은?|식품은?|문구는?|표현은?)?\s*(?:단정|보장|장담|말씀|약속|아니|아닙|없다|없음|없\s*수|어렵|금지|위반|불가)/;
   var QUOTE_OPEN = '"\'“‘「『《〈';
   var QUOTE_CLOSE = { '"': '"', "'": "'", '“': '”', '‘': '’', '「': '」', '『': '』', '《': '》', '〈': '〉' };
+  var QUOTE_CRITIC = /(?:근거가\s*필요|근거\s*없|과장\s*(?:광고|표현)|허위|거짓|문제가?\s*(?:있|됩|될)|위험|해당(?:합|될|됩)|쓰면\s*안|안\s*되)/;
   var META_AFTER_QUOTE = /^\s*(?:이?라는|이란|와|과|같은|등의|은|는|처럼)?\s*(?:같은\s*)?(?:광고\s*)?(?:표현|문구|문장|단어|말|주장|카피|용어)/;
 
   /* 법령·금지 표현을 설명하는 정보성 문장. 예: "의료법 제56조에 따라 질병 치료 효능을 표방할 수 없습니다." */
   var LAW_CITE = /(?:의료법|화장품법|식품표시광고법|표시광고법|민법|소비자기본법)?\s*제\s*\d+\s*조(?:의\s*\d+)?|(?:의료법|화장품법|식품표시광고법|표시광고법|시행령|시행규칙)\s*(?:상|에\s*따라|에\s*의거)/;
   var LAW_BAN = /(?:금지|불가|위반|할\s*수\s*없|쓸\s*수\s*없|표방할\s*수\s*없|사용할\s*수\s*없|제한(?:된|될|됩)|주의|처벌|과태료|허용되지|해당하지\s*않|어렵|피해야|삼가)/;
-  var META_PHRASE = /(?:라는|다는|이란|이라는)\s*(?:표현|문구|문장|단어|카피|말)[은는이가세,]?\s*[^.!?\n]{0,30}?(?:금지|불가|위반|제한|허용되지|쓸\s*수\s*없|사용할\s*수\s*없|표방할\s*수\s*없|주의|조심|피해야|삼가|거짓|사실이\s*아니|틀린|잘못된|오해)|(?:표현|문구|단어|용어)\s*(?:은|는|이|가)\s*(?:의료법|법령|광고에서|화장품법|식품표시광고법)?\s*(?:금지|불가|위반|제한|허용되지|쓸\s*수\s*없|사용할\s*수\s*없|표방할\s*수\s*없|주의)/;
+  var META_PHRASE = /(?:라는|다는|이란|이라는)\s*(?:표현|문구|문장|단어|카피|말)[은는이가세,]?\s*[^.!?\n]{0,30}?(?:금지|불가|위반|제한|허용되지|쓸\s*수\s*없|사용할\s*수\s*없|표방할\s*수\s*없|쓰면\s*안|써서는\s*안|쓰지\s*말|안\s*되는|주의|조심|피해야|삼가|거짓|사실이\s*아니|틀린|잘못된|오해)|(?:표현|문구|단어|용어)\s*(?:은|는|이|가)\s*(?:의료법|법령|광고에서|화장품법|식품표시광고법)?\s*(?:금지|불가|위반|제한|허용되지|쓸\s*수\s*없|사용할\s*수\s*없|표방할\s*수\s*없|주의)/;
 
+  /* 문장 경계 탐색은 앞뒤 SENT_MAX자에서 멈춘다. 마침표 없는 인스타 캡션·붙여넣은 장문에서
+     매치마다 문서 끝까지 훑으면 O(n·매치수)로 20,000자에 3~4초 UI가 멈춘다(perf.js 실측). */
+  var SENT_MAX = 240;
   function sentenceAround(norm, s, e) {
-    var a = s; while (a > 0 && !/[.!?\n]/.test(norm[a - 1])) a--;
-    var b = e; while (b < norm.length && !/[.!?\n]/.test(norm[b])) b++;
+    var a = s, aMin = Math.max(0, s - SENT_MAX); while (a > aMin && !/[.!?\n]/.test(norm[a - 1])) a--;
+    var b = e, bMax = Math.min(norm.length, e + SENT_MAX); while (b < bMax && !/[.!?\n]/.test(norm[b])) b++;
     return { a: a, b: b, text: norm.slice(a, b) };
   }
   /* 절 단위 문맥: 쉼표·세미콜론·연결어미에서 자른다. "면책 문구는 아니지만 ~" 같은 위장 공격에서
@@ -262,7 +271,10 @@
       if (QUOTE_OPEN.indexOf(q) < 0) continue;
       var close = norm.indexOf(QUOTE_CLOSE[q], e);
       if (close < 0 || close - e > 80 || norm.slice(e, close).indexOf('\n') >= 0) continue;
-      if (META_AFTER_QUOTE.test(norm.slice(close + 1, close + 24))) return true;
+      if (META_AFTER_QUOTE.test(norm.slice(close + 1, close + 24))) {
+        var rest = norm.slice(close + 1, close + 60).split(/[.!?\n]/)[0];
+        if ((LAW_BAN.test(rest) || QUOTE_CRITIC.test(rest)) && !EMPHATIC_NEG.test(rest) && !/(?:현실|사실|진짜|정말|실제|증명|입증|가능|드립니다|됩니다)/.test(rest)) return true;
+      }
     }
     return false;
   }
@@ -275,12 +287,23 @@
     /* 법령 설명문·금지 설명은 '지적된 구간이 속한 절'에 금지 서술이 있을 때만 제외한다.
        "…에 따라 금지되지만 이 시술은 완치됩니다" 같은 뒤 절의 위반은 그대로 지적된다. */
     if (LAW_CITE.test(st) && LAW_BAN.test(ct)) return true;
-    if (META_PHRASE.test(ct)) return true;
+    if (META_PHRASE.test(ct) && !EMPHATIC_NEG.test(ct)) return true;
     return false;
   }
-  function negatedAfter(norm, e, absence) {
+  /* 부정어가 주장 자체가 아니라 '과장·거짓·과언·아깝다' 같은 평가어를 부정하면 오히려 주장을 강조하는 반어다 */
+  var EMPHATIC_NEG = /(?:과장|거짓|허위|뻥|구라|오버|빈말|농담|과대\s*광고|광고|과언|허풍|헛소문|사기)\s*(?:이|가|은|는|도)?\s*(?:절대\s*|결코\s*|전혀\s*)?(?:아니|아님|아닙|아녜|아냐)|(?:아깝|과하|부족하|모자라|어색하|무색하|손색|틀리)\s*(?:지|진)?\s*(?:는\s*|도\s*)?(?:않|없)/;
+  /* 이중 부정: '부작용이 없는 시술은 없습니다' */
+  /* 식약처 인정 기능성 문구의 정형: '체지방 감소에 도움을 줄 수 있음', '유해균 억제에 도움을 줄 수 있습니다'.
+     건강기능식품(supplement) 팩에서만, '도움을 줄 수 있음/있습니다' 형태에만 적용한다.
+     '도움을 줍니다' 단독이나 다른 업종의 '~치료에 도움을 줍니다'까지 부정으로 읽으면 실제 위반이 통과된다. */
+  var APPROVED_FORM = /^\s*(?:에|을|를)?\s*(?:도움을|도움이)\s*줄\s*수\s*있(?:음|습니다)/;
+  var DOUBLE_NEG = /^\s*(?:는|다는|을)\s*[가-힣\s]{1,12}?(?:은|는|이|가)\s*(?:세상에\s*)?(?:없|존재하지\s*않|드뭅|드물)/;
+  function negatedAfter(norm, e, absence, pack) {
     var tail = norm.slice(e, e + 30);
-    if (absence) return META_NEG.test(tail);
+    var sen = norm.slice(e, Math.min(norm.length, e + 40)).split(/[.!?\n]/)[0];
+    if (EMPHATIC_NEG.test(sen)) return false;
+    if (!absence && pack === 'supplement' && APPROVED_FORM.test(tail)) return true;
+    if (absence) return META_NEG.test(tail) || DOUBLE_NEG.test(tail);
     var cut = tail.search(CLAUSE_CUT);
     if (cut >= 0) tail = tail.slice(0, cut);
     return NEG_AFTER.test(tail);
@@ -344,7 +367,7 @@
           var whyP = null;
           if (insideMetaQuote(norm, s, e)) whyP = 'quote';
           else if (isMetaSentence(norm, s, e)) whyP = 'meta';
-          else if (negatedAfter(norm, e, !!rule.absence)) whyP = 'negation';
+          else if (negatedAfter(norm, e, !!rule.absence, pack)) whyP = 'negation';
           else if (c.except) {
             var senP = sentenceAround(norm, s, e);
             if (c.except.test(norm.slice(Math.max(senP.a, s - 20), Math.min(senP.b, e + 20)))) whyP = 'except';
@@ -367,7 +390,7 @@
         var why = null;
         if (insideMetaQuote(norm, s, e)) why = 'quote';
         else if (isMetaSentence(norm, s, e)) why = 'meta';
-        else if (negatedAfter(norm, e, !!rule.absence)) why = 'negation';
+        else if (negatedAfter(norm, e, !!rule.absence, pack)) why = 'negation';
         else if (c.except) {
           var sen = sentenceAround(norm, s, e);
           if (c.except.test(norm.slice(Math.max(sen.a, s - 20), Math.min(sen.b, e + 20)))) why = 'except';
@@ -492,5 +515,5 @@
     return { text: cur, applied: applied, warnings: warnings };
   }
 
-  return { normalize: normalize, scan: scan, applyOne: applyOne, applyAll: applyAll, fixJosa: fixJosa, version: '2026-12-19-v3' };
+  return { normalize: normalize, scan: scan, applyOne: applyOne, applyAll: applyAll, fixJosa: fixJosa, version: '2026-12-19-v3x' };
 });

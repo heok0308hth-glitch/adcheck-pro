@@ -2,12 +2,14 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.openai.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AdCheck Pro — 의료·건강기능식품·화장품 광고 문구 무료 검수기 (가입 없음)</title>
 <meta name="description" content="병·의원(의료법 제56조), 건강기능식품(식품표시광고법 제8조), 화장품(화장품법 제13조) 광고 문구를 가입 없이 무료로 검수합니다. 현행 조문·제재 수준·안전 대체 문구·일괄 검수(CSV)·PDF 리포트까지 브라우저에서 바로.">
 <meta name="keywords" content="의료광고 금지 문구, 병원 광고 검수, 건강기능식품 과대광고 검사, 화장품 효능 광고 금지, 표시광고 사전검수, 의료법 제56조, 식품표시광고법 제8조, 화장품법 제13조">
 <meta name="robots" content="index, follow">
-<meta name="theme-color" content="#1d4d3d">
+<meta name="theme-color" content="#141414">
 <link rel="canonical" href="https://heok0308hth-glitch.github.io/adcheck-pro/index.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AdCheck Pro">
@@ -22,7 +24,8 @@
 <meta name="twitter:image" content="https://heok0308hth-glitch.github.io/adcheck-pro/assets/og-image.png">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/site.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "name": "AdCheck Pro", "description": "병·의원(의료법 제56조), 건강기능식품(식품표시광고법 제8조), 화장품(화장품법 제13조) 광고 문구를 가입 없이 무료로 검수합니다. 현행 조문·제재 수준·안전 대체 문구·일괄 검수(CSV)·PDF 리포트까지 브라우저에서 바로.", "url": "https://heok0308hth-glitch.github.io/adcheck-pro/index.html", "applicationCategory": "BusinessApplication", "operatingSystem": "Web (Any modern browser)", "inLanguage": "ko-KR", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW"}, "featureList": ["무가입 무료 광고 문구 검수", "3업종(병·의원·화장품·건강기능식품) 통합", "현행 조문·제재 수준 표시", "원클릭 안전 대체 문구(정보형·감성형)", "수정 전/후 Diff", "일괄 대량 검수(CSV·인쇄)", "PDF 리포트", "브라우저 로컬 처리(서버 전송 없음)"], "publisher": {"@type": "Organization", "name": "AdCheck Pro"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "정말 가입 없이 무료인가요?", "acceptedAnswer": {"@type": "Answer", "text": "네. 로컬 규칙 엔진 기반의 검수·하이라이트·원클릭 치환·수정 전/후 비교·리포트 인쇄까지 모두 가입과 로그인 없이 무료로 사용할 수 있습니다. 문구는 서버로 전송되지 않고 브라우저 안에서만 처리됩니다."}}, {"@type": "Question", "name": "의료광고 사전심의를 대체하나요?", "acceptedAnswer": {"@type": "Answer", "text": "아니요. AdCheck Pro는 게시 전 위험 요소를 미리 확인하기 위한 사전 참고용 자동 진단 도구이며, 변호사법상 법률 자문이나 의료법 제57조에 따른 의료광고 자율심의기구의 사전심의를 대체하지 않습니다. 최종 판단과 게재 책임은 게시자에게 있습니다."}}, {"@type": "Question", "name": "어떤 법령을 기준으로 하나요?", "acceptedAnswer": {"@type": "Answer", "text": "의료법 제56조·제57조·제27조 제3항 및 시행령 제23조(시행 2026.12.10. 법률 제21776호), 화장품법 제13조·제14조(시행 2026.11.27. 법률 제21709호), 식품 등의 표시·광고에 관한 법률 제8조~제10조(시행 2026.11.27. 법률 제21707호), 표시광고법 제3조를 기준으로 합니다. 모든 규칙은 법령 원문과 대조해 조문을 고정 매핑했습니다."}}, {"@type": "Question", "name": "AI가 만든 광고 문구를 검수할 수 있나요?", "acceptedAnswer": {"@type": "Answer", "text": "네. 규칙 기반 로컬 엔진은 모든 광고 문구를 동일하게 검수합니다. 추가로 본인의 Gemini·OpenAI API 키(BYOK)를 입력하면 키 없이도 동작하는 로컬 엔진 위에 문맥 심층 검수를 덧붙일 수 있습니다."}}, {"@type": "Question", "name": "여러 문구를 한 번에 검수할 수 있나요?", "acceptedAnswer": {"@type": "Answer", "text": "네. 페이지 아래 일괄 대량 검수에 한 줄에 하나씩 붙여넣으면 최대 500건을 한 번에 검수해 위험도 순으로 정렬하고 CSV·인쇄 리포트로 내보낼 수 있습니다."}}, {"@type": "Question", "name": "검수 결과가 법적으로 확정된 위반인가요?", "acceptedAnswer": {"@type": "Answer", "text": "아니요. 규칙 기반 탐지는 문맥을 완전히 반영하지 못하므로 과탐(오탐)과 미탐이 모두 있을 수 있습니다. 검수 결과는 적법성·심의 통과를 보증하지 않습니다."}}]}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "검수기", "item": "https://heok0308hth-glitch.github.io/adcheck-pro/index.html"}]}]}</script>
+<link rel="stylesheet" href="assets/theme.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "name": "AdCheck Pro", "description": "병·의원(의료법 제56조), 건강기능식품(식품표시광고법 제8조), 화장품(화장품법 제13조) 광고 문구를 가입 없이 무료로 검수합니다. 현행 조문·제재 수준·안전 대체 문구·일괄 검수(CSV)·PDF 리포트까지 브라우저에서 바로.", "url": "https://heok0308hth-glitch.github.io/adcheck-pro/index.html", "applicationCategory": "BusinessApplication", "operatingSystem": "Web (Any modern browser)", "inLanguage": "ko-KR", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW"}, "featureList": ["무가입 무료 광고 문구 검수", "3업종(병·의원·화장품·건강기능식품) 통합", "현행 조문·제재 수준 표시", "원클릭 안전 대체 문구(정보형·감성형)", "수정 전/후 Diff", "일괄 대량 검수(CSV·인쇄)", "PDF 리포트", "브라우저 로컬 처리(서버 전송 없음)"], "publisher": {"@type": "Organization", "name": "AdCheck Pro"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "정말 가입 없이 무료인가요?", "acceptedAnswer": {"@type": "Answer", "text": "네. 로컬 규칙 엔진 기반의 검수·하이라이트·원클릭 치환·수정 전/후 비교·리포트 인쇄까지 모두 가입과 로그인 없이 무료로 사용할 수 있습니다. 문구는 서버로 전송되지 않고 브라우저 안에서만 처리됩니다."}}, {"@type": "Question", "name": "의료광고 사전심의를 대체하나요?", "acceptedAnswer": {"@type": "Answer", "text": "아니요. AdCheck Pro는 게시 전 위험 요소를 미리 확인하기 위한 사전 참고용 자동 진단 도구이며, 변호사법상 법률 자문이나 의료법 제57조에 따른 의료광고 자율심의기구의 사전심의를 대체하지 않습니다. 최종 판단과 게재 책임은 게시자에게 있습니다."}}, {"@type": "Question", "name": "어떤 법령을 기준으로 하나요?", "acceptedAnswer": {"@type": "Answer", "text": "의료법 제56조·제57조·제27조 제3항 및 시행령 제23조(시행 2026.12.10. 법률 제21776호), 화장품법 제13조·제14조(시행 2026.11.27. 법률 제21709호), 식품 등의 표시·광고에 관한 법률 제8조~제10조(시행 2026.11.27. 법률 제21707호), 표시광고법 제3조를 기준으로 합니다. 규칙마다 근거 조문을 표시하지만, 개정 직후의 호 번호 등은 원문으로 다시 확인해야 하며 법률 자문을 대체하지 않습니다."}}, {"@type": "Question", "name": "AI가 만든 광고 문구를 검수할 수 있나요?", "acceptedAnswer": {"@type": "Answer", "text": "네. 규칙 기반 로컬 엔진은 모든 광고 문구를 동일하게 검수합니다. 추가로 본인의 Gemini·OpenAI API 키(BYOK)를 입력하면 키 없이도 동작하는 로컬 엔진 위에 문맥 심층 검수를 덧붙일 수 있습니다."}}, {"@type": "Question", "name": "여러 문구를 한 번에 검수할 수 있나요?", "acceptedAnswer": {"@type": "Answer", "text": "네. 페이지 아래 일괄 대량 검수에 한 줄에 하나씩 붙여넣으면 최대 500건을 한 번에 검수해 위험도 순으로 정렬하고 CSV·인쇄 리포트로 내보낼 수 있습니다."}}, {"@type": "Question", "name": "검수 결과가 법적으로 확정된 위반인가요?", "acceptedAnswer": {"@type": "Answer", "text": "아니요. 규칙 기반 탐지는 문맥을 완전히 반영하지 못하므로 과탐(오탐)과 미탐이 모두 있을 수 있습니다. 검수 결과는 적법성·심의 통과를 보증하지 않습니다."}}]}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "검수기", "item": "https://heok0308hth-glitch.github.io/adcheck-pro/index.html"}]}]}</script>
 </head>
 <body>
 <div class="app-shell" id="appShell">
@@ -58,7 +61,7 @@
         <span class="hero-tag">무제한 무료 로컬 룰 엔진</span>
         <span class="hero-tag">3업종 통합 · 원클릭 안전 치환</span>
         <span class="hero-tag">일괄 대량 검수(CSV) · 인쇄/PDF 리포트</span>
-        <span class="hero-tag">법령 원문 대조 2026-12-19</span>
+        <span class="hero-tag">조문 기준일 2026-12-19</span>
       </div>
     </section>
 
@@ -250,95 +253,68 @@
     <!-- ══════════ 경쟁사 4곳 팩트 비교 ══════════ -->
     <section class="section card" id="compare" aria-labelledby="compareTitle">
       <div class="card-head">
-        <h2 class="card-title" id="compareTitle">경쟁 서비스 4곳 대비 — 왜 AdCheck Pro인가</h2>
-        <span class="hint">2026-12-18 각사 공개 페이지 실사 기준 · 요금·기능은 변동될 수 있음</span>
+        <h2 class="card-title" id="compareTitle">어떤 방식으로 검수할까</h2>
+        <span class="hint">특정 서비스를 겨냥한 비교가 아닙니다</span>
       </div>
       <div class="table-scroll">
         <table class="compare-table">
-          <thead>
-            <tr><th>항목</th><th class="col-us">AdCheck Pro</th><th>메디즐리</th><th>MADMEDCHECK</th><th>MediAD Checker</th><th>닥터체크</th></tr>
-          </thead>
+          <thead><tr><th>항목</th><th class="col-us">AdCheck 자동 검수</th><th>무료 AI 챗봇에 붙여넣기</th><th>유료 클라우드 검수 서비스</th><th>자율심의기구 사전심의</th></tr></thead>
           <tbody>
-            <tr><th>가입·로그인</th><td class="col-us"><b>없음</b> (창 닫으면 끝)</td><td>이메일 가입 필수</td><td>회원가입 필수</td><td>가입·크레딧 충전</td><td>가입 후 결제</td></tr>
-            <tr><th>무료 범위</th><td class="col-us"><b>무제한 무료</b> 로컬 룰 엔진</td><td>월 3건</td><td>월 3회(상위 3건)</td><td>체험 크레딧 4cr(₩3,300)</td><td>7일 체험 후 유료</td></tr>
-            <tr><th>요금(공개 기준)</th><td class="col-us"><b>Free ₩0</b> · Pro ₩49,000/월 · 대행사 별도 견적</td><td>LITE ₩9,900(20건)~PRO ₩69,000(200건)</td><td>Pro Unlimited ₩99,000/월</td><td>라이트 ₩22,900~프리미엄 ₩99,000</td><td>₩9,900/월</td></tr>
-            <tr><th>업종 범위</th><td class="col-us"><b>병·의원 + 화장품 + 건강기능식품</b></td><td>병원 전용</td><td>병원 전용</td><td>병원 전용</td><td>병원 전용</td></tr>
-            <tr><th>문구 서버 전송</th><td class="col-us"><b>없음 — 브라우저 로컬 처리(0ms 서버 지연)</b></td><td>클라우드 전송</td><td>클라우드 전송</td><td>클라우드 전송</td><td>클라우드 전송</td></tr>
-            <tr><th>근거 조문 표기</th><td class="col-us"><b>규칙별 현행 조문·항·호 + 제재 수준 고정 대조</b></td><td>조문 표시(예시 페이지 오매핑 확인)</td><td>패턴 수 표기 혼재(156/186)</td><td>조항 번호 표시</td><td>진료과별 기준</td></tr>
-            <tr><th>원클릭 안전 치환 + Diff</th><td class="col-us"><b>제공(정보형·감성형 톤별 대체안)</b></td><td>이력만 제공</td><td>PDF는 Pro</td><td>PDF 3cr 차감</td><td>교정문 자동 생성</td></tr>
-            <tr><th>PDF·인쇄 리포트</th><td class="col-us"><b>무료</b></td><td>미제공</td><td>Pro 전용</td><td>PDF 3cr</td><td>유료</td></tr>
-            <tr><th>일괄 대량 검수·CSV</th><td class="col-us"><b>제공(최대 500건·CSV/인쇄)</b></td><td>미제공</td><td>미제공</td><td>페이지 단위 과금</td><td>미제공</td></tr>
+            <tr><th>비용</th><td class="col-us">무료</td><td>무료~구독료</td><td>건당·월 과금</td><td>심의 수수료</td></tr>
+            <tr><th>문구가 밖으로 나가는가</th><td class="col-us">아니요(브라우저 안에서 처리)</td><td>예</td><td>예</td><td>예(제출)</td></tr>
+            <tr><th>근거 조문 표시</th><td class="col-us">규칙마다 표시</td><td>답변마다 다름, 지어낼 수 있음</td><td>서비스마다 다름</td><td>심의 결과로 판단</td></tr>
+            <tr><th>결과가 같은가</th><td class="col-us">같은 문구는 늘 같은 결과</td><td>물을 때마다 달라질 수 있음</td><td>서비스마다 다름</td><td>심의위원 판단</td></tr>
+            <tr><th>법적 효력</th><td class="col-us">없음(사전 점검용)</td><td>없음</td><td>없음</td><td>심의 대상 매체는 필수</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="fine-print">※ 위 표는 2026-12-18 각 서비스 공개 페이지에서 확인한 내용을 정리한 것으로, 가격·제공 기능은 각사 사정에 따라 변경될 수 있습니다. 특정 서비스의 우열을 단정하지 않으며, AdCheck Pro는 사전 참고용 자동 진단 도구입니다.</p>
-      <div class="fact-check">
-        <b>법령 팩트체크</b> 의료법 제92조 과태료 목록(300만·200만·100만 원)에 제56조·제57조 위반은 없습니다. 의료광고 위반의 실제 제재는 시정명령(제63조), 1년 범위 업무정지·개설허가 취소(제64조 제1항 제5호), 1년 이하 징역 또는 1천만 원 이하 벌금(제89조 제1호), 과징금 10억 원 이하(제67조)입니다. AdCheck Pro는 모든 지적 항목에 이 제재 수준을 함께 표시합니다.
-      </div>
+      <div class="fact-check"><b>알아 둘 점</b> 의료광고 위반의 제재는 시정명령(의료법 제63조), 1년 범위 업무정지·개설허가 취소(제64조), 1년 이하 징역 또는 1천만 원 이하 벌금(제89조), 업무정지를 갈음하는 과징금(제67조)입니다. 자동 검수에서 걸리지 않았다고 심의를 건너뛰어도 된다는 뜻은 아닙니다.</div>
     </section>
 
-    <!-- ══════════ 요금제 + 견적 계산기 ══════════ -->
     <section class="section card" id="pricing" aria-labelledby="pricingTitle">
       <div class="card-head">
-        <h2 class="card-title" id="pricingTitle">요금제 · 실시간 대량 검수 견적 계산기</h2>
-        <span class="hint">결제는 서버 없이 문의 후 진행됩니다</span>
+        <h2 class="card-title" id="pricingTitle">검수기는 무료, 확인서는 사람이 씁니다</h2>
+        <span class="hint">자동 검수는 가입 없이 계속 무료입니다</span>
       </div>
       <div class="pricing-grid">
         <div class="plan">
-          <h3>Free</h3>
+          <h3>자동 검수</h3>
           <div class="price">₩0</div>
           <ul>
-            <li>로컬 룰 엔진 무제한 검수</li>
-            <li>3업종(병원·화장품·건기식) 통합</li>
-            <li>하이라이트·원클릭 치환·Diff</li>
-            <li>리포트 미리보기·PDF 인쇄</li>
-            <li>일괄 검수 최대 20건</li>
+            <li>업종 3개, 규칙 300여 개</li>
+            <li>위반 구문 표시와 안전 문구 제안</li>
+            <li>일괄 검수 500건, CSV·PDF</li>
+            <li>문구는 브라우저 밖으로 나가지 않음</li>
           </ul>
-          <p class="plan-note">개인·소규모 병원·브랜드용</p>
+          <p class="plan-note">지금 이 페이지에서 바로</p>
         </div>
         <div class="plan plan-pro">
-          <h3>Pro <span class="plan-badge">추천</span></h3>
-          <div class="price">₩49,000<span>/월</span></div>
+          <h3>사람 검수 확인서</h3>
+          <div class="price">원고 1건<span> · 24시간 안 회신</span></div>
           <ul>
-            <li>Free의 모든 기능</li>
-            <li>일괄 검수 최대 500건 + CSV/인쇄</li>
-            <li>커스텀 금칙어 라이브러리</li>
-            <li>브랜드명·매체 표시 리포트</li>
-            <li>우선 업데이트·법령 개정 알림</li>
+            <li>자동 검수 결과를 사람이 다시 읽고 판정</li>
+            <li>문장별 수정안과 근거 조문</li>
+            <li>클라이언트에게 보낼 수 있는 PDF 확인서</li>
+            <li>심의 접수 전 마지막 점검용</li>
           </ul>
-          <p class="plan-note">월 200건 이상 검수하는 마케팅 담당자·중소 병원</p>
+          <p class="plan-note">병원 마케팅 담당자·대행사 원고</p>
         </div>
         <div class="plan">
-          <h3>Agency / API</h3>
-          <div class="price">₩199,000<span>/월~</span></div>
+          <h3>대행사 묶음</h3>
+          <div class="price">월 단위<span> · 협의</span></div>
           <ul>
-            <li>Pro의 모든 기능</li>
-            <li>월 5,000건 포함(초과 1건당 ₩20)</li>
-            <li>화이트라벨 리포트·여러 고객사 관리</li>
-            <li>규칙 팩 API 연동(협의)</li>
-            <li>맞춤 규칙·전담 지원</li>
+            <li>고객사별 금칙어·브랜드 리포트</li>
+            <li>법령 개정 때 규칙 갱신 안내</li>
+            <li>월 원고 수에 맞춘 사람 검수</li>
           </ul>
-          <p class="plan-note">병원 마케팅 대행사·플랫폼</p>
+          <p class="plan-note">여러 병원·브랜드를 맡은 팀</p>
         </div>
       </div>
-      <div class="calc">
-        <h3>내 사용량으로 견적 계산하기</h3>
-        <div class="calc-grid">
-          <label>월 검수 문구 수
-            <input type="number" id="calcItems" min="1" max="1000000" step="10" value="100" inputmode="numeric">
-          </label>
-          <label>사용 업종 수
-            <select id="calcPacks"><option value="1">1개 업종</option><option value="2">2개 업종</option><option value="3">3개 업종</option></select>
-          </label>
-          <label>관리 고객사(브랜드) 수
-            <input type="number" id="calcClients" min="1" max="500" step="1" value="1" inputmode="numeric">
-          </label>
-        </div>
-        <div class="calc-result" id="calcResult" aria-live="polite"></div>
-        <div class="toolbar">
-          <button type="button" class="btn btn-primary" id="btnQuoteInquiry" data-open-inquiry>이 견적으로 도입 문의</button>
-          <span class="hint">이메일·폼이 연결되면 클릭 시 견적이 담긴 문의 초안이 자동으로 만들어집니다.</span>
-        </div>
+      <div class="offer-cta" id="offerCta">
+        <a class="btn btn-primary" id="ctaOrder" hidden target="_blank" rel="noopener noreferrer">확인서 의뢰하기</a>
+        <a class="btn" id="ctaChat" hidden target="_blank" rel="noopener noreferrer">카카오톡으로 묻기</a>
+        <button type="button" class="btn" id="btnQuoteInquiry" data-open-inquiry hidden>메일·폼으로 문의</button>
+        <span class="hint" id="ctaNone">의뢰 창구를 준비하고 있습니다. 그동안은 위 자동 검수와 PDF 리포트를 무료로 쓰세요.</span>
       </div>
     </section>
 
@@ -357,7 +333,7 @@
       <div class="faq-list">
         <details><summary>정말 가입 없이 무료인가요?</summary><p>네. 로컬 규칙 엔진 기반의 검수·하이라이트·원클릭 치환·수정 전/후 비교·리포트 인쇄까지 모두 가입과 로그인 없이 무료로 사용할 수 있습니다. 문구는 서버로 전송되지 않고 브라우저 안에서만 처리됩니다.</p></details>
         <details><summary>의료광고 사전심의를 대체하나요?</summary><p>아니요. AdCheck Pro는 게시 전 위험 요소를 미리 확인하기 위한 <b>사전 참고용 자동 진단 도구</b>이며, 「변호사법」상 법률 자문이나 의료법 제57조에 따른 의료광고 자율심의기구의 사전심의를 대체하지 않습니다. 최종 판단과 게재 책임은 게시자에게 있습니다.</p></details>
-        <details><summary>어떤 법령을 기준으로 하나요?</summary><p>의료법 제56조·제57조·제27조 제3항 및 시행령 제23조(시행 2026.12.10. 법률 제21776호), 화장품법 제13조·제14조(시행 2026.11.27. 법률 제21709호), 식품 등의 표시·광고에 관한 법률 제8조~제10조(시행 2026.11.27. 법률 제21707호), 표시광고법 제3조를 기준으로 합니다. 모든 규칙은 법령 원문과 대조해 조문을 고정 매핑했습니다.</p></details>
+        <details><summary>어떤 법령을 기준으로 하나요?</summary><p>의료법 제56조·제57조·제27조 제3항 및 시행령 제23조(시행 2026.12.10. 법률 제21776호), 화장품법 제13조·제14조(시행 2026.11.27. 법률 제21709호), 식품 등의 표시·광고에 관한 법률 제8조~제10조(시행 2026.11.27. 법률 제21707호), 표시광고법 제3조를 기준으로 합니다. 규칙마다 근거 조문을 표시하지만, 개정 직후의 호 번호 등은 원문으로 다시 확인해야 하며 법률 자문을 대체하지 않습니다.</p></details>
         <details><summary>AI가 만든 광고 문구를 검수할 수 있나요?</summary><p>네. 규칙 기반 로컬 엔진은 모든 광고 문구를 동일하게 검수합니다. 추가로 본인의 Gemini·OpenAI API 키(BYOK)를 입력하면 키 없이도 동작하는 로컬 엔진 위에 문맥 심층 검수를 덧붙일 수 있습니다.</p></details>
         <details><summary>여러 문구를 한 번에 검수할 수 있나요?</summary><p>네. 페이지 아래 ‘일괄 대량 검수’에 한 줄에 하나씩 붙여넣으면 최대 500건을 한 번에 검수해 위험도 순으로 정렬하고 CSV·인쇄 리포트로 내보낼 수 있습니다.</p></details>
         <details><summary>검수 결과가 법적으로 확정된 위반인가요?</summary><p>아니요. 규칙 기반 탐지는 문맥을 완전히 반영하지 못하므로 과탐(오탐)과 미탐이 모두 있을 수 있습니다. 검수 결과는 적법성·심의 통과를 보증하지 않습니다.</p></details>
@@ -369,7 +345,7 @@
     <div class="wrap">
       <b>AdCheck Pro</b>는 게시 전 위험 요소를 미리 확인하기 위한 <b>사전 참고용 자동 진단 도구</b>이며, 법률 자문이나 의료광고 자율심의기구의 사전심의를 대체하지 않습니다. 검수 결과의 최종 판단과 게재 책임은 게시자에게 있습니다.<br>
       이 사이트는 정적 사이트로 동작하며 입력 문구를 서버로 전송하지 않습니다. (BYOK 사용 시에만 사용자가 지정한 AI 제공자 API로 직접 전송) · 법령 기준일 2026-12-19 · 외부 추적 코드 없음<br>
-      <span class="foot-links"><a href="hospital.html">병·의원</a> · <a href="supplement.html">건강기능식품</a> · <a href="cosmetic.html">화장품</a> · <a href="guide.html">금지표현 사전</a> · <a href="#pricing">요금제</a></span>
+      <span class="foot-links"><a href="hospital.html">병·의원</a> · <a href="supplement.html">건강기능식품</a> · <a href="cosmetic.html">화장품</a> · <a href="guide.html">금지표현 사전</a> · <a href="#pricing">사람 검수</a></span>
     </div>
   </footer>
   <aside class="ad-slot" data-ad-slot="bottom" hidden aria-hidden="true"></aside>
@@ -382,6 +358,7 @@
       <strong id="reportModalTitle">자체 점검 리포트 미리보기</strong>
       <div class="modal-actions">
         <button type="button" class="btn btn-primary btn-sm" id="btnPrint">인쇄 / PDF 저장</button>
+        <a class="btn btn-sm" id="ctaReportOrder" hidden target="_blank" rel="noopener noreferrer">이 원고 사람 검수 받기</a>
         <button type="button" class="btn btn-sm" id="btnCloseReport">닫기</button>
       </div>
     </div>
@@ -398,6 +375,7 @@
 <script src="assets/rules-hospital.js"></script>
 <script src="assets/rules-cosmetic.js"></script>
 <script src="assets/rules-supplement.js"></script>
+<script src="assets/rules-v3x.js"></script>
 <script src="assets/app.js"></script>
 <script src="assets/site-config.js"></script>
 <script src="assets/ads-config.js"></script>

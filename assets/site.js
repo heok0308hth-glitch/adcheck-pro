@@ -46,6 +46,9 @@
     var conf = window.ADCHECK_ADS || {};
     var pub = String(conf.publisherId || '').trim();
     var valid = !!conf.enabled && /^ca-pub-\d{10,20}$/.test(pub);
+    /* API 키 입력칸이 있는 검수기 화면(index.html)에는 제3자 광고 스크립트를 넣지 않는다.
+       같은 문서에서 도는 광고 스크립트는 키 입력칸·sessionStorage를 읽을 수 있다. 광고는 랜딩·가이드 페이지에만. */
+    if (document.getElementById('aiKey')) valid = false;
     var slots = document.querySelectorAll('.ad-slot[data-ad-slot]');
     if (!valid) {
       for (var i = 0; i < slots.length; i++) { slots[i].hidden = true; slots[i].innerHTML = ''; }
@@ -198,7 +201,7 @@
     if (!box) return;
     var c = cfg(), sp = c.sponsor || {};
     var url = isHttps(sp.url) ? sp.url.trim() : '';
-    var acct = String(sp.accountNumber || '').trim();
+    var acct = sp.showAccount ? String(sp.accountNumber || '').trim() : '';
     var acctLabel = String(sp.accountLabel || '').trim();
     var label = String(sp.label || '').trim();
     var h = '';
@@ -213,11 +216,30 @@
         '<p class="fine-print">후원은 선택이며 금액이 정해져 있지 않습니다. 계좌번호 복사 후 은행 앱에서 직접 송금해 주세요.</p>';
     }
     if (!url && !acct) {
-      h = '<div class="sponsor-empty"><b>현재 등록된 후원 수단이 없습니다.</b><p>AdCheck Pro는 제휴 링크·외부 광고 추적으로 수익을 만들지 않습니다. 운영자가 후원 링크(예: Buy Me a Coffee·토스)나 계좌를 설정하면 이 영역에 바로 복사 버튼과 링크가 표시됩니다.</p></div>';
+      var card = box.closest ? box.closest('section') : null;
+      if (card) card.hidden = true;   /* 빈 후원 상자는 보여 주지 않는다 */
+      return;
     }
     box.innerHTML = h;
     if ($('sponsorCopy')) $('sponsorCopy').addEventListener('click', function () { copyText(acct, '계좌번호를 클립보드에 복사했습니다.'); });
     if ($('sponsorAmountBtn')) $('sponsorAmountBtn').addEventListener('click', function () { copyText('AdCheck Pro 후원 ' + (label ? ('(' + label + ') ') : '') + '— 입금 계좌: ' + (acctLabel ? acctLabel + ' ' : '') + acct + ' — 금액: 1,000원 / 3,000원 / 5,000원 중 선택, 입금자명에 "후원" 기재', '후원 문구를 복사했습니다.'); });
+  }
+
+  /* ── 4-2. 의뢰 창구 (v3x) ───────────────────────────────
+     막다른 버튼을 만들지 않는다: 설정된 창구(orderUrl·chatUrl·contactEmail·formUrl)만 버튼으로 보이고,
+     하나도 없으면 문의 버튼을 숨긴다. 리포트 창(가장 의도가 높은 순간)에도 의뢰 진입점을 둔다. */
+  function initOffer() {
+    var c = cfg();
+    var order = isHttps(c.orderUrl) ? c.orderUrl.trim() : '';
+    var chat = isHttps(c.chatUrl) ? c.chatUrl.trim() : '';
+    var mailOrForm = isEmail(c.contactEmail) || isHttps(c.formUrl);
+    function show(id, href) { var el = $(id); if (!el) return; if (href) el.setAttribute('href', href); el.hidden = false; }
+    if (order) { show('ctaOrder', order); show('ctaReportOrder', order); }
+    else if (chat) { show('ctaReportOrder', chat); }
+    if (chat) show('ctaChat', chat);
+    var inq = document.querySelectorAll('[data-open-inquiry]');
+    for (var i = 0; i < inq.length; i++) inq[i].hidden = !mailOrForm;
+    if ($('ctaNone')) $('ctaNone').hidden = !!(order || chat || mailOrForm);
   }
 
   /* ── 5. 랜딩 페이지 빠른 검사 → 메인 검수기로 이동 ─── */
@@ -239,10 +261,11 @@
     initCalculator();
     initInquiry();
     initSponsor();
+    initOffer();
     initQuickCheck();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  window.ADCHECK_SITE_API = { initAds: initAds, initCalculator: initCalculator, initInquiry: initInquiry, initSponsor: initSponsor, initQuickCheck: initQuickCheck, openInquiry: openInquiry, closeInquiry: closeInquiry, updateCalculator: updateCalculator, computeQuote: computeQuote, buildInquiryText: buildInquiryText };
+  window.ADCHECK_SITE_API = { initAds: initAds, initCalculator: initCalculator, initInquiry: initInquiry, initSponsor: initSponsor, initQuickCheck: initQuickCheck, initOffer: initOffer, openInquiry: openInquiry, closeInquiry: closeInquiry, updateCalculator: updateCalculator, computeQuote: computeQuote, buildInquiryText: buildInquiryText };
 })();

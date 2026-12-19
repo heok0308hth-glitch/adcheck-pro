@@ -1,0 +1,163 @@
+/* AdCheck Pro — 교정지(校正紙) 테마. style.css·site.css 뒤에 한 번 덧씌운다.
+   방향: 광고 문구를 '교정 보는 책상'. 종이 바탕, 먹색 글자, 빨간 교정 펜 하나만 강조색.
+   카드 그림자·둥근 알약·초록 번호 배지·보라 그라데이션 같은 템플릿 흔적을 걷어낸다. */
+:root {
+  --bg: #f6f4ef;
+  --panel: #fffefb;
+  --ink: #141414;
+  --ink-2: #2b2b2b;
+  --muted: #6b6760;
+  --line: #d9d4ca;
+  --line-2: #e9e5dc;
+  --accent: #141414;
+  --accent-2: #3a3a3a;
+  --accent-soft: #efece5;
+  --pen: #c2361f;              /* 교정 펜 */
+  --fatal: #c2361f;
+  --fatal-bg: #fbefec;
+  --warn: #9a6400;
+  --warn-bg: #f8f0de;
+  --info: #3f5b7a;
+  --info-bg: #edf1f5;
+  --ai: #4a4458;
+  --ai-bg: #f1f0f3;
+  --radius: 4px;
+  --shadow: none;
+  --serif: "Noto Serif KR", "AppleMyungjo", "Nanum Myeongjo", "Batang", serif;
+}
+body { background: var(--bg); color: var(--ink); font-size: 15px; letter-spacing: -0.005em; }
+::selection { background: #f3d9d3; }
+a { color: var(--ink); text-decoration-color: var(--pen); text-underline-offset: 3px; }
+
+/* 머리띠: 반투명 유리 대신 종이 위 가는 선 하나 */
+.topbar, .lp-topbar { background: var(--bg); backdrop-filter: none; border-bottom: 1px solid var(--ink); }
+.brand-mark, .lp-topbar .mark { background: none; border: 1.5px solid var(--ink); border-radius: 2px; width: 30px; height: 30px; }
+.brand-mark svg, .lp-topbar .mark svg { stroke: var(--ink); }
+.brand-mark svg path, .lp-topbar .mark svg path { stroke: var(--ink); }
+.brand-name, .lp-topbar .bname { font-weight: 800; letter-spacing: -0.03em; }
+.brand-sub { color: var(--muted); }
+.top-nav a, .lp-topbar nav a { border-radius: 0; font-weight: 600; color: var(--ink-2); padding: 6px 2px; margin: 0 8px; }
+.top-nav a:hover, .lp-topbar nav a:hover { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+.top-nav a[aria-current="page"], .lp-topbar nav a[aria-current="page"] { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--pen); }
+.privacy-pill { background: none; border: 0; padding: 0; color: var(--muted); font-weight: 500; font-size: 12px; }
+.privacy-pill .dot { background: var(--ink); }
+
+/* 첫 화면: 명조 제목 + 한 줄 사실 나열 (알약 태그 제거) */
+.hero { padding-top: 40px; }
+.hero h1, .lp-hero h1 { font-family: var(--serif); font-weight: 700; letter-spacing: -0.04em; font-size: clamp(28px, 4.2vw, 44px); line-height: 1.2; }
+.hero p, .lp-hero p.lead { color: var(--ink-2); max-width: 720px; }
+.hero .hero-tags, .lp-hero .tags { gap: 0; margin-top: 14px; }
+.hero-tag, .lp-hero .tags span { background: none; border: 0; border-radius: 0; padding: 0; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.hero-tag + .hero-tag::before, .lp-hero .tags span + span::before { content: "/"; margin: 0 10px; color: var(--line); }
+.lp-hero .eyebrow { color: var(--pen); background: none; padding: 0; letter-spacing: 0.08em; font-weight: 700; }
+
+/* 카드: 그림자 없이 가는 선, 모서리 거의 직각 */
+.card, .link-card, .plan, .calc, .batch-card, .lp-card, .quickcheck, .law-box, .modal, .section .card {
+  border-radius: var(--radius) !important; box-shadow: none !important; border: 1px solid var(--line);
+  background: var(--panel);
+}
+.card-head { border-bottom: 1px solid var(--line-2); padding-bottom: 10px; margin-bottom: 14px; }
+.card-title { font-size: 15px; letter-spacing: -0.02em; }
+.step-no { display: inline-block; background: none !important; color: var(--muted); border: 0; border-right: 1px solid var(--line); border-radius: 0; font: 600 11px/1 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; width: auto; min-width: 0; height: auto; padding: 0 9px 0 0; margin-right: 10px; letter-spacing: 0.04em; white-space: nowrap; vertical-align: 2px; }
+
+/* 업종 탭: 서류철 탭 느낌 */
+.pack-tabs { background: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; gap: 0; }
+.pack-tab { border-radius: 0; background: none; box-shadow: none; border: 0; padding: 10px 14px; color: var(--muted); }
+.pack-tab.active { background: none; color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+.pack-tab .cnt { background: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sample-btn { border-radius: var(--radius); background: var(--panel); }
+.sample-btn .tag { background: none; color: var(--muted); padding: 0; border-right: 1px solid var(--line); border-radius: 0; padding-right: 7px; }
+
+/* 입력창: 원고지처럼 */
+#editor, .batch-input, .quickcheck textarea { border-radius: var(--radius); background: #fff; border: 1px solid var(--line); line-height: 1.8; }
+#editor:focus, .batch-input:focus, .quickcheck textarea:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(20,20,20,0.06); outline: 0; }
+.meta-row input, .custom-row input, .ai-field input, .ai-field select, .calc-grid input, .calc-grid select { border-radius: var(--radius); background: #fff; }
+
+/* 버튼: 먹색 하나, 나머지는 선 */
+.btn { border-radius: var(--radius); box-shadow: none; font-weight: 600; }
+.btn-primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn-primary:hover { background: #000; }
+.btn-accent { background: var(--panel); color: var(--ink); border: 1px solid var(--ink); }
+.btn-accent:hover { background: var(--accent-soft); }
+
+/* 하이라이트: 색칠 대신 교정 부호 — 치명=빨간 물결 밑줄, 주의=겹밑줄, 권장=점선 */
+mark.hl { background: none; color: inherit; border-radius: 0; padding: 0 1px; text-decoration-skip-ink: none; }
+mark.hl.sev-fatal { text-decoration: underline wavy var(--fatal) 1.5px; text-underline-offset: 4px; background: rgba(194,54,31,0.07); }
+mark.hl.sev-warn { text-decoration: underline double var(--warn); text-underline-offset: 4px; }
+mark.hl.sev-info { text-decoration: underline dotted var(--info) 1.5px; text-underline-offset: 4px; }
+mark.hl.sev-ai { text-decoration: underline dashed var(--ai) 1.5px; text-underline-offset: 4px; }
+mark.hl.active { outline: 1.5px solid var(--ink); outline-offset: 1px; }
+.hl-body { font-family: var(--serif); font-size: 15.5px; line-height: 2; background: #fff; border-radius: var(--radius); }
+.hl-legend i { border-radius: 0; height: 2px; width: 14px; }
+
+/* 점수: 큰 숫자, 링은 먹색 */
+.ring-fg { stroke: var(--ink); }
+.ring-num { font-variant-numeric: tabular-nums; letter-spacing: -0.04em; }
+.grade-badge, .count-chip, .sev-badge, .plan-badge, .sev-pill { border-radius: 2px; }
+.count-chip { background: none; border: 1px solid var(--line); }
+.score-bar { border-radius: 0; height: 3px; }
+.score-bar > div { border-radius: 0; }
+
+/* 지적 카드: 왼쪽 굵은 색띠 대신 여백의 교정 표시 */
+.finding { border-radius: var(--radius); box-shadow: none; border: 1px solid var(--line); border-left-width: 1px; position: relative; padding-left: 18px; }
+.finding::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--line); }
+.finding.sev-fatal::before { background: var(--fatal); }
+.finding.sev-warn::before { background: var(--warn); }
+.finding.sev-info::before { background: var(--info); }
+.finding.sev-ai::before { background: var(--ai); }
+.finding.active { border-color: var(--ink); }
+.quote b { font-family: var(--serif); }
+.penalty-line, .risk-sanction { background: none; border-top: 1px dashed var(--line); border-radius: 0; color: var(--ink-2); padding: 7px 0 0; }
+.penalty-line b, .risk-sanction b { color: var(--fatal); }
+.suggest-btn { border-radius: var(--radius); background: #fff; }
+.tone-tag { background: none; color: var(--muted); padding: 0 6px 0 0; border-right: 1px solid var(--line); border-radius: 0; margin-right: 6px; }
+
+/* AI 상자: 보라 점선 박스 제거 */
+.ai-card { background: var(--panel) !important; border: 1px solid var(--line) !important; }
+
+/* 표: 장부처럼 */
+.compare-table, .data-table, .batch-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.compare-table th, .compare-table td, .data-table th, .data-table td, .batch-table th, .batch-table td { border-color: var(--line-2); }
+.compare-table thead th, .data-table thead th, .batch-table th { background: none; border-bottom: 1.5px solid var(--ink); color: var(--ink); }
+.compare-table .col-us, .compare-table thead .col-us { background: none; box-shadow: inset 2px 0 0 var(--ink), inset -2px 0 0 var(--ink); color: var(--ink); }
+.fact-check, .warn-box { border-radius: 0; background: none; border-left: 3px solid var(--pen); }
+
+/* 요금: 추천 배지 대신 위쪽 먹줄 */
+.plan-pro { border-color: var(--ink) !important; box-shadow: inset 0 3px 0 var(--ink) !important; }
+.plan-badge { background: none; color: var(--ink); border: 1px solid var(--ink); }
+.plan .price { font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.calc-result { border-radius: var(--radius); background: var(--accent-soft); }
+
+/* 섹션 제목: 명조 + 가는 밑줄 */
+.section-title, .lp-section h2 { font-family: var(--serif); letter-spacing: -0.03em; padding-bottom: 8px; border-bottom: 1px solid var(--ink); }
+.cta-band { border-radius: 0; background: var(--ink); color: #fff; }
+.cta-band .btn { background: #fff; color: var(--ink); border-color: #fff; }
+
+/* 하단 */
+.site-foot, .lp-foot { border-top: 1px solid var(--ink); background: var(--bg); }
+
+/* 모바일: 표는 카드 밖으로 밀리지 않게 가로 스크롤 힌트, 툴바는 2열 */
+@media (max-width: 640px) {
+  .hero { padding-top: 22px; }
+  .top-nav a { margin: 0 6px; }
+  .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .toolbar .btn-primary { grid-column: 1 / -1; }
+  .table-scroll { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  .hero-tag + .hero-tag::before, .lp-hero .tags span + span::before { margin: 0 6px; }
+}
+@media print { .finding::before { display: none; } }
+
+/* 의뢰 창구 */
+.offer-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-2); }
+.offer-cta [hidden] { display: none !important; }
+/* hidden 속성은 어떤 클래스의 display(.btn의 inline-flex 등)보다 우선해야 한다.
+   리포트 모달의 의뢰 버튼(#ctaReportOrder)처럼 hidden으로 숨긴 버튼이 화면에 남지 않게 한다. */
+[hidden] { display: none !important; }
+.plan .price span { font-size: 13px; color: var(--muted); font-weight: 500; }
+.plan .price { font-size: 22px; }
+
+.faq-list details { border: 0 !important; border-bottom: 1px solid var(--line-2) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+.faq-list summary { list-style: none; cursor: pointer; padding: 12px 0; font-weight: 600; }
+.faq-list summary::-webkit-details-marker { display: none; }
+.faq-list summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
+.faq-list details[open] summary::after { content: "−"; }

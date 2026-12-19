@@ -9,7 +9,7 @@
   var PACK_ORDER = BASE_ORDER.filter(function (p) { return !!REG[p]; })
     .concat(Object.keys(REG).filter(function (p) { return BASE_ORDER.indexOf(p) < 0; }));
   var RULES = [];
-  var VER = { date: '2026-12-19', patch: 'v3-site' };
+  var VER = { date: '2026-12-19', patch: 'v3x-site' };
   var PACKS = {};
   PACK_ORDER.forEach(function (pid) {
     var def = REG[pid];
@@ -356,7 +356,7 @@
     if (kept.added) newText = kept.text;
     setEditorValue(newText);
     rescan();          /* AI 결과는 지우지 않고 rescan 안에서 위치만 다시 찾는다 */
-    showToast(kept.added ? '안전 문구를 적용하고 심의필 번호를 보존했습니다. 내용이 바뀌었으니 재심의가 필요합니다.' : ('안전 문구를 적용했습니다' + (idx > 0 ? ' (' + (idx + 1) + '번째 제안)' : '')));
+    showToast(kept.added ? '안전 문구를 적용했습니다. 내용이 바뀌어 기존 심의필 번호는 지웠습니다. 재심의 후 새 번호를 넣으세요.' : ('안전 문구를 적용했습니다' + (idx > 0 ? ' (' + (idx + 1) + '번째 제안)' : '')));
   }
 
   function applyAllSafe() {
@@ -369,10 +369,10 @@
     pushUndo();
     var keptAll = preserveReviewMarks(text, res.text);
     var outText = keptAll.added ? keptAll.text : res.text;
-    state.applied.push({ before: '(일괄 치환 ' + res.applied + '건)', after: '문장 단위 교체 · 원문 ' + text.length + '자 → ' + outText.length + '자' + (keptAll.added ? ' · 심의필 보존' : '') });
+    state.applied.push({ before: '(일괄 치환 ' + res.applied + '건)', after: '문장 단위 교체 · 원문 ' + text.length + '자 → ' + outText.length + '자' + (keptAll.added ? ' · 기존 심의필 번호 무효 처리' : '') });
     setEditorValue(outText);
     rescan();
-    showToast(res.applied + '건을 고쳤습니다.' + (keptAll.added ? ' 심의필 번호는 보존했습니다. 내용이 바뀌었으니 재심의가 필요합니다.' : ' 문장이 통째로 바뀐 곳은 의미가 맞는지 꼭 다시 읽어 주세요.'));
+    showToast(res.applied + '건을 고쳤습니다.' + (keptAll.added ? ' 기존 심의필 번호는 지웠습니다. 재심의 후 새 번호를 넣으세요.' : ' 문장이 통째로 바뀐 곳은 의미가 맞는지 꼭 다시 읽어 주세요.'));
   }
 
   function undo() {
@@ -391,27 +391,26 @@
     copyText(text, '현재 문구를 클립보드에 복사했습니다.');
   }
 
-  /* ── 심의필 번호 보존 ───────────────────────
-     치환·일괄 수정 과정에서 심의필 번호가 사라지지 않도록 원문의 심의필 표기를 추출해 누락 시 문구 끝에 다시 붙인다. */
+  /* ── 심의필 번호 무효화 ─────────────────────
+     v3은 수정 후에도 심의필 번호를 끝에 다시 붙였다. 그러면 '심의 받은 내용과 다른 광고에 심의필 번호를 단'
+     결과물이 만들어진다(의료법 제56조 제2항 제11호). 내용을 고친 순간 기존 번호는 쓸 수 없으므로,
+     번호를 지우고 재심의 안내 표시로 바꾼다. 원문은 되돌리기로 언제든 복구된다. */
   var REVIEW_MARK = /(?:\(\s*)?(?:의료광고\s*)?심의필[^)\n]{0,40}\)?|심의\s*번호\s*[:：]?\s*제?\s*[0-9A-Za-z가-힣\-–]{1,20}호?/g;
+  var REVIEW_VOID = '[재심의 필요: 고친 문구에는 기존 승인 번호를 쓸 수 없습니다]';
   function extractReviewMarks(text) {
     var out = [], m; REVIEW_MARK.lastIndex = 0;
-    while ((m = REVIEW_MARK.exec(String(text || ''))) !== null) {
-      var tok = m[0].trim();
-      if (tok && out.indexOf(tok) < 0) out.push(tok);
-    }
+    while ((m = REVIEW_MARK.exec(String(text || ''))) !== null) { var tok = m[0].trim(); if (tok && out.indexOf(tok) < 0) out.push(tok); }
     return out;
   }
   function preserveReviewMarks(orig, next) {
-    var marks = extractReviewMarks(orig);
-    if (!marks.length) return { text: next, added: 0 };
-    var add = [];
-    for (var i = 0; i < marks.length; i++) {
-      var core = marks[i].replace(/^[\(\s]+|[\)\s]+$/g, '');
-      if (core && next.indexOf(core) < 0) add.push(marks[i].charAt(0) === '(' ? marks[i] : '(' + core + ')');
-    }
-    if (!add.length) return { text: next, added: 0 };
-    return { text: next.replace(/\s+$/, '') + '\n' + add.join(' '), added: add.length };
+    if (next === orig) return { text: next, added: 0 };
+    REVIEW_MARK.lastIndex = 0;
+    if (!REVIEW_MARK.test(String(orig || ''))) return { text: next, added: 0 };
+    var n = 0;
+    REVIEW_MARK.lastIndex = 0;
+    var out = String(next).replace(REVIEW_MARK, function () { n++; return REVIEW_VOID; });
+    if (!n) out = out.replace(/\s+$/, '') + '\n' + REVIEW_VOID;
+    return { text: out, added: Math.max(n, 1) };
   }
 
   function clearAiResult() {
@@ -775,7 +774,7 @@
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) throw new Error((provider === 'openai' ? 'OpenAI' : 'Gemini') + ' 모델 목록 오류: ' + ((data.error && data.error.message) || ('HTTP ' + res.status)));
         var names = provider === 'openai'
-          ? (data.data || []).map(function (m) { return m.id; }).filter(function (id) { return /^(gpt|o\d)/.test(id) && !/(audio|realtime|tts|transcribe|image|search|embedding|instruct)/.test(id); })
+          ? (data.data || []).map(function (m) { return m.id; }).filter(function (id) { return /^(gpt|o\d)/.test(id) && !/(audio|realtime|tts|transcribe|image|search|embedding|instruct|deep-research|codex|computer-use|-pro\b|moderation)/.test(id); })
           : (data.models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') !== -1; })
               .map(function (m) { return String(m.name).replace(/^models\//, ''); })
               .filter(function (id) { return /^gemini/.test(id) && !/(embedding|image|tts|audio|live|exp)/.test(id); });
