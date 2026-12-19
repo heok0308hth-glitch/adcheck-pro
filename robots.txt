@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://heok0308hth-glitch.github.io/adcheck-pro/sitemap.xml

@@ -1,0 +1,1391 @@
+
+/* AdCheck 앱 로직 — 외부 요청 없이 브라우저에서 100% 동작
+   업종 팩은 window.ADCHECK_PACKS 레지스트리(assets/rules-*.js)에서 읽는다. 새 업종은 규칙 파일 하나만 추가하면 된다. */
+(function () {
+  'use strict';
+
+  var REG = window.ADCHECK_PACKS || {};
+  var BASE_ORDER = ['hospital', 'cosmetic', 'supplement'];
+  var PACK_ORDER = BASE_ORDER.filter(function (p) { return !!REG[p]; })
+    .concat(Object.keys(REG).filter(function (p) { return BASE_ORDER.indexOf(p) < 0; }));
+  var RULES = [];
+  var VER = { date: '2026-12-19', patch: 'v3-site' };
+  var PACKS = {};
+  PACK_ORDER.forEach(function (pid) {
+    var def = REG[pid];
+    PACKS[pid] = { label: def.label, desc: def.desc, sanction: def.sanction, law: def.law || '' };
+    VER[pid] = def.law || '';
+    (def.rules || []).forEach(function (r) { RULES.push(r); });
+  });
+  var DEFAULT_PACK = PACK_ORDER[0] || 'hospital';
+
+  var SEV = {
+    fatal: { label: '치명', rank: 0, w: 0.32, cls: 'fatal' },
+    warn: { label: '주의', rank: 1, w: 0.12, cls: 'warn' },
+    info: { label: '권장수정', rank: 2, w: 0.05, cls: 'info' }
+  };
+  var RANK_TO_SEV = ['fatal', 'warn', 'info'];
+
+  var SAMPLES = {
+    skin: {
+      pack: 'hospital',
+      label: '피부과 블로그 원고',
+      text: '안녕하세요, OO피부과입니다.\n여름철 피부 고민, 이제 100% 완치를 보장하는 저희 시술로 해결하세요.\n저희는 아직 임상 검증 중인 최신 줄기세포 시술을 도입했으며, 국내 최고의 명의가 직접 시술합니다.\n부작용 걱정 없이 안전하게 진행되니 마음 편히 상담받으셔도 됩니다.\n실제 환자분들의 생생한 치료 후기를 지금 바로 확인해보세요.\n타 병원보다 훨씬 뛰어난 효과를 약속드리며, 국내 최초 특허 시술로 한 번의 시술로 평생 재발 걱정이 없습니다.\n이번 달 예약하시면 시술비 50% 할인에 무료 건강검진권까지 드립니다.\n소비자가 선정한 고객 만족 1위 병원으로 인정받았습니다.\n피부 고민, 이제 전문가에게 맡기고 당당하게 자신감을 찾으세요!'
+    },
+    dental: {
+      pack: 'hospital',
+      label: '치과 이벤트 배너',
+      text: '[OO치과 12월 임플란트 이벤트]\n국내 최고 수준의 임플란트, 이번 달 1+1으로 만나보세요!\n선착순 20명 한정, 오늘만 40% 할인!\n실력 없는 타 치과에서 재수술 받지 마세요.\n우리 치과는 식약처 인증 최첨단 장비와 수술 장면 영상까지 공개합니다.\n원장님이 직접 상담해 드리고, TV에도 출연한 명의가 시술합니다.\n임플란트 후기 100% 만족, 부작용은 전혀 없습니다.\n이벤트 기간 중 무료 상담과 리뷰 작성 시 상품권 증정!\n(심의필 제2026-호)'
+    },
+    cosmetic: {
+      pack: 'cosmetic',
+      label: '화장품 상세페이지',
+      text: '[여드름 흉터 7일 완치 크림]\n기적의 재생 크림 하나로 여드름 치료 끝!\n100% 천연 유기농 성분으로 피부 재생을 촉진하고,\n임상 완료된 특허 성분이 진피층까지 깊숙이 흡수됩니다.\n피부과 전문의도 추천한 저자극 포뮬러, 부작용 전혀 없이 매일 사용하세요.\n4주 사용 후 피부 나이 10살 어려진 실제 사용자 후기 다수!\n오늘만 선착순 1+1, 최고의 1위 판매 제품을 지금 만나보세요.'
+    }
+  };
+
+  /* ── 상태 ───────────────────────────────── */
+  var state = {
+    pack: DEFAULT_PACK,
+    findings: [],
+    aiFindings: [],
+    aiSummary: '',
+    aiError: '',
+    aiBusy: false,
+    dismissed: {},
+    selectedKey: null,
+    baselineText: '',
+    applied: [],
+    undoStack: [],
+    filter: 'all',
+    scanTimeMs: 0,
+    scanned: false,
+    lastScanAt: null
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var editor = $('editor');
+
+  /* ── 유틸 ───────────────────────────────── */
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  /* 클립보드 복사 공용 유틸 (실패 시 execCommand 대체) */
+  function copyText(text, okMsg) {
+    text = String(text || '');
+    if (!text) { showToast('복사할 내용이 없습니다.'); return; }
+    function done() { showToast(okMsg || '복사했습니다.'); }
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.top = '0';
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand && document.execCommand('copy');
+        ta.remove();
+        if (ok) done(); else showToast('복사에 실패했습니다. 직접 선택해 복사해 주세요.');
+      } catch (e) { showToast('복사에 실패했습니다. 직접 선택해 복사해 주세요.'); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(fallback);
+    else fallback();
+  }
+  /* 톤별 안전 대체 문구: 정보형(블로그·플레이스) = 규칙의 기본 제안, 감성형(스토어·인스타) = 문장 어미를 부드럽게 + 안전한 경험 톤 */
+  function toneVariant(s, pack) {
+    s = String(s || '').trim();
+    if (!s) return '';
+    var sentence = /(?:다|요|니다|세요)\s*\.?$/.test(s);
+    if (!sentence) return s; /* 구절형 제안은 그대로(감성형 버튼은 문장형 제안에만 표시) */
+    var t = s
+      .replace(/있습니다/g, '있어요')
+      .replace(/없습니다/g, '없어요')
+      .replace(/다릅니다/g, '달라요')
+      .replace(/같습니다/g, '같아요')
+      .replace(/좋습니다/g, '좋아요')
+      .replace(/합니다/g, '해요')
+      .replace(/됩니다/g, '돼요')
+      .replace(/드립니다/g, '드려요')
+      .replace(/입니다/g, '이에요')
+      .replace(/십시오/g, '주세요')
+      .replace(/[.\s]+$/, '');
+    var suffix = { hospital: ' 편안한 마음으로 상담해 보세요.', cosmetic: ' 오늘의 루틴으로 가볍게 시작해 보세요.', supplement: ' 매일의 건강 습관으로 챙겨 보세요.' }[pack] || '';
+    return t + '.' + suffix;
+  }
+  function escapeReg(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function normalizeAppend(s) { return String(s || '').replace(/\\n/g, '\n'); }
+  function nowLabel() {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function showToast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+  function packRuleCount(pack) {
+    var n = 0;
+    for (var i = 0; i < RULES.length; i++) if (RULES[i].pack === pack) n++;
+    return n;
+  }
+  function parseCustomWords() {
+    var raw = ($('customWords').value || '').trim();
+    if (!raw) return [];
+    return raw.split(/[,，\n]/).map(function (s) { return s.trim(); }).filter(function (s) { return s.length >= 2; }).slice(0, 30);
+  }
+
+  /* ── 스캔 ───────────────────────────────── */
+  function expandSuggest(sug, m) {
+    return String(sug).replace(/\$(\d+)/g, function (_, n) { return m[Number(n)] || ''; });
+  }
+  function makeFinding(rule, m, start, end) {
+    var match = m[0];
+    return {
+      key: rule.id + '::' + match.slice(0, 80),
+      ruleId: rule.id, cat: rule.cat, sev: rule.sev, source: 'local',
+      title: rule.title, law: rule.law, guide: rule.guide,
+      start: start, end: end, match: match,
+      suggestions: (rule.suggest || []).map(function (s) { return expandSuggest(s, m); }),
+      append: rule.append || null,
+      isMissing: rule.type === 'missing'
+    };
+  }
+  var ENGINE = window.AdCheckEngine || null;
+  /* 무시(dismiss) 키: 규칙+문구+같은 문구 중 몇 번째인지. 앞쪽 문장을 고쳐도 키가 유지된다 */
+  function stableKeys(list) {
+    var seen = {};
+    list.forEach(function (f) {
+      var base = (f.ruleId || 'X') + '::' + String(f.match).slice(0, 80);
+      seen[base] = (seen[base] || 0) + 1;
+      f.key = base + '#' + seen[base];
+    });
+    return list;
+  }
+  function scanText(text, pack) {
+    if (!ENGINE) return stableKeys(legacyScanText(text, pack));
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var res = ENGINE.scan(text, pack, RULES);
+    var out = res.findings.map(function (f) {
+      f.source = 'local';
+      f.append = f.append || null;
+      return f;
+    });
+    state.suppressed = res.suppressed;      /* 부정문·인용·예외로 걸러낸 항목(투명성 표시용) */
+    state.truncated = res.truncated;        /* 400건 상한에 걸린 규칙 */
+    state.reviewed = res.reviewed;          /* 심의필 번호가 있는 문구 */
+    // 커스텀 금칙어(원문 기준, 이미 잡힌 범위와 겹치면 제외)
+    var custom = parseCustomWords();
+    for (var ci = 0; ci < custom.length; ci++) {
+      var word = custom[ci];
+      var cre = new RegExp(escapeReg(word), 'gi'), cm, cg = 0;
+      while ((cm = cre.exec(text)) !== null) {
+        if (++cg > 100) break;
+        if (cm[0].length === 0) { cre.lastIndex++; continue; }
+        var s0 = cm.index, e0 = s0 + cm[0].length, clash = false;
+        for (var k = 0; k < out.length; k++) if (out[k].start >= 0 && s0 < out[k].end && out[k].start < e0) { clash = true; break; }
+        if (clash) continue;
+        out.push(makeFinding({
+          id: 'CUSTOM-' + (ci + 1), cat: '커스텀 금칙어', sev: 'warn',
+          title: '커스텀 금칙어: ' + word, law: '사내 금칙어 기준(사용자 지정)',
+          guide: '사용자가 지정한 금칙어입니다. 다른 표현으로 바꾸거나 삭제하세요.', suggest: []
+        }, cm, s0, e0));
+      }
+    }
+    out.sort(function (a, b) { return (a.start < 0 ? 1e9 : a.start) - (b.start < 0 ? 1e9 : b.start); });
+    state.scanTimeMs = Math.max(0.1, ((window.performance && performance.now) ? performance.now() : Date.now()) - t0);
+    return stableKeys(out);
+  }
+  function legacyScanText(text, pack) {
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var out = [];
+    var missingRules = [];
+    for (var ri = 0; ri < RULES.length; ri++) {
+      var rule = RULES[ri];
+      if (rule.pack !== pack) continue;
+      if (rule.type === 'missing') { missingRules.push(rule); continue; }
+      var re = new RegExp(rule.src, rule.flags || 'gi');
+      var m, guard = 0;
+      while ((m = re.exec(text)) !== null) {
+        if (++guard > 400) break;
+        if (m[0].length === 0) { re.lastIndex++; continue; }
+        out.push(makeFinding(rule, m, m.index, m.index + m[0].length));
+      }
+    }
+    // 커스텀 금칙어
+    var custom = parseCustomWords();
+    for (var ci = 0; ci < custom.length; ci++) {
+      var word = custom[ci];
+      var cre = new RegExp(escapeReg(word), 'gi'), cm, cg = 0;
+      while ((cm = cre.exec(text)) !== null) {
+        if (++cg > 100) break;
+        if (cm[0].length === 0) { cre.lastIndex++; continue; }
+        out.push(makeFinding({
+          id: 'CUSTOM-' + (ci + 1), cat: '커스텀 금칙어', sev: 'warn',
+          title: '커스텀 금칙어: ' + word, law: '사내 금칙어 기준(사용자 지정)',
+          guide: '사용자가 지정한 금칙어입니다. 다른 표현으로 바꾸거나 삭제하세요.', suggest: []
+        }, cm, cm.index, cm.index + cm[0].length));
+      }
+    }
+    // 겹침 해소: 등급 높은 것 우선, 같은 등급이면 앞·긴 것 우선
+    out.sort(function (a, b) {
+      var r = SEV[a.sev].rank - SEV[b.sev].rank;
+      if (r !== 0) return r;
+      if (a.start !== b.start) return a.start - b.start;
+      return (b.end - b.start) - (a.end - a.start);
+    });
+    var kept = [];
+    for (var i = 0; i < out.length; i++) {
+      var f = out[i], overlap = false;
+      for (var k = 0; k < kept.length; k++) {
+        if (f.start < kept[k].end && kept[k].start < f.end) { overlap = true; break; }
+      }
+      if (!overlap) kept.push(f);
+    }
+    kept.sort(function (a, b) { return a.start - b.start; });
+
+    // 문서 누락형 규칙: 겹치지 않는 앵커 위치를 찾아 추가(없으면 하이라이트 없이 목록에만 표시)
+    for (var mi = 0; mi < missingRules.length; mi++) {
+      var mr = missingRules[mi];
+      if (!new RegExp(mr.when, 'i').test(text)) continue;
+      if (new RegExp(mr.absent, 'i').test(text)) continue;
+      var span = null;
+      var are = new RegExp(mr.anchor, 'gi'), am, ag = 0;
+      while ((am = are.exec(text)) !== null) {
+        if (++ag > 200) break;
+        if (am[0].length === 0) { are.lastIndex++; continue; }
+        var s0 = am.index, e0 = am.index + am[0].length, clash = false;
+        for (var ki = 0; ki < kept.length; ki++) {
+          if (s0 < kept[ki].end && kept[ki].start < e0) { clash = true; break; }
+        }
+        if (!clash) { span = { start: s0, end: e0, m: am }; break; }
+      }
+      if (!span) { span = { start: -1, end: -1, m: [mr.title] }; }
+      kept.push(makeFinding(mr, span.m, span.start, span.end));
+    }
+    kept.sort(function (a, b) { return (a.start < 0 ? 1e9 : a.start) - (b.start < 0 ? 1e9 : b.start); });
+    state.scanTimeMs = Math.max(0.1, ((window.performance && performance.now) ? performance.now() : Date.now()) - t0);
+    return kept;
+  }
+
+  function locateAiFindings(text) {
+    state.aiFindings.forEach(function (f) {
+      if (typeof f.start === 'number' && f.start >= 0 && f.quote && text.substr(f.start, f.quote.length) === f.quote) return; // 위치 유지
+      var idx = -1;
+      if (f.quote) {
+        var prev = typeof f.start === 'number' && f.start >= 0 ? f.start : (f.hint || 0), best = 1e12, p = text.indexOf(f.quote);
+        while (p !== -1) { if (Math.abs(p - prev) < best) { best = Math.abs(p - prev); idx = p; } p = text.indexOf(f.quote, p + 1); }
+      }
+      if (idx >= 0) f.hint = idx;
+      f.start = idx;
+      f.end = idx >= 0 ? idx + f.quote.length : -1;
+    });
+    return stableKeys(state.aiFindings);
+  }
+
+  /* ── 점수 ───────────────────────────────── */
+  function activeLocal() {
+    return state.findings.filter(function (f) { return !state.dismissed[f.key]; });
+  }
+  function activeAi() {
+    return state.aiFindings.filter(function (f) { return !state.dismissed[f.key]; });
+  }
+  function activeAll() { return activeLocal().concat(activeAi()); }
+
+  function computeScore(active) {
+    var prod = 1, perRule = {};
+    for (var i = 0; i < active.length; i++) {
+      var f = active[i], rid = f.ruleId || 'AI';
+      if (f.source === 'ai' && !(f.start >= 0)) continue;
+      perRule[rid] = (perRule[rid] || 0) + 1;
+      if (perRule[rid] <= 2) prod *= (1 - SEV[f.sev].w);
+    }
+    var score = Math.round((1 - prod) * 100);
+    var scored = active.filter(function (f) { return !(f.source === 'ai' && !(f.start >= 0)); }).length;
+    if (scored > 0 && score < 1) score = 1;
+    return Math.max(0, Math.min(100, score));
+  }
+  function gradeOf(score, activeCount) {
+    if (activeCount === 0) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#1d4d3d', sub: '탐지된 위험 표현이 없습니다. 매체 심의와 최종 검토는 별도로 진행하세요.' };
+    if (score < 10) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#1d4d3d', sub: '경미한 권장 수정 항목만 있습니다.' };
+    if (score < 30) return { key: 'caution', label: '주의', cls: 'g-caution', color: '#1f5f9e', sub: '수정을 권장하는 표현이 있습니다.' };
+    if (score < 60) return { key: 'danger', label: '위험', cls: 'g-danger', color: '#c98a1a', sub: '게시 전 수정이 필요한 위반 소지 표현이 있습니다.' };
+    return { key: 'critical', label: '매우 위험', cls: 'g-critical', color: '#b83023', sub: '즉시 수정이 필요한 치명적 표현이 다수 있습니다.' };
+  }
+
+  /* ── 수정 적용 ──────────────────────────── */
+  function pushUndo() {
+    state.undoStack.push({ text: editor.value, applied: state.applied.slice() });
+    if (state.undoStack.length > 40) state.undoStack.shift();
+  }
+  function setEditorValue(v) {
+    if (editor.value === v) return;
+    var ok = false;
+    try {
+      editor.focus(); editor.select();
+      ok = document.execCommand && document.execCommand('insertText', false, v);
+    } catch (e) { ok = false; }
+    if (!ok || editor.value !== v) editor.value = v;
+  }
+
+  function applyReplacement(finding, replacement, idx) {
+    var text = editor.value;
+    if (!finding.isMissing) {
+      if (finding.start < 0 || finding.end > text.length || text.slice(finding.start, finding.end) !== finding.match) {
+        showToast('문구가 바뀌어 위치를 찾을 수 없습니다. 다시 검수해 주세요.'); return;
+      }
+    }
+    if (state.reviewed && !finding.isMissing && !window.confirm('심의필 번호가 있는 문구입니다. 심의 받은 내용과 달라지면 의료법 제56조 제2항 제11호 위반이 될 수 있어 다시 심의가 필요합니다. 그래도 고칠까요?')) return;
+    pushUndo();
+    var newText;
+    if (finding.isMissing) {
+      var add = normalizeAppend(finding.append || replacement || '').trim();
+      if (!add) { state.undoStack.pop(); return; }
+      newText = text.replace(/\s+$/, '') + '\n\n' + add;
+      state.applied.push({ before: '(문서 누락: ' + finding.title + ')', after: add });
+    } else if (ENGINE) {
+      var out = ENGINE.applyOne(text, finding, replacement);
+      if (!out) { state.undoStack.pop(); showToast('문구가 바뀌어 위치를 찾을 수 없습니다.'); return; }
+      newText = out.text;
+      state.applied.push({ before: text.slice(out.from, out.to - (newText.length - text.length)), after: newText.slice(out.from, out.to) });
+    } else {
+      newText = text.slice(0, finding.start) + replacement + text.slice(finding.end);
+      state.applied.push({ before: finding.match, after: replacement });
+    }
+    var kept = preserveReviewMarks(text, newText);
+    if (kept.added) newText = kept.text;
+    setEditorValue(newText);
+    rescan();          /* AI 결과는 지우지 않고 rescan 안에서 위치만 다시 찾는다 */
+    showToast(kept.added ? '안전 문구를 적용하고 심의필 번호를 보존했습니다. 내용이 바뀌었으니 재심의가 필요합니다.' : ('안전 문구를 적용했습니다' + (idx > 0 ? ' (' + (idx + 1) + '번째 제안)' : '')));
+  }
+
+  function applyAllSafe() {
+    var text = editor.value;
+    if (!text.trim()) { showToast('먼저 문구를 입력하세요.'); return; }
+    if (!ENGINE) { showToast('엔진을 불러오지 못했습니다. 한 건씩 수정해 주세요.'); return; }
+    if (state.reviewed && !window.confirm('심의필 번호가 있는 문구입니다. 일괄 수정하면 심의 받은 내용과 달라져 다시 심의가 필요합니다. 계속할까요?')) return;
+    var res = ENGINE.applyAll(text, state.pack, RULES);
+    if (!res.applied) { showToast('자동 치환할 치명·주의 항목이 없습니다.'); return; }
+    pushUndo();
+    var keptAll = preserveReviewMarks(text, res.text);
+    var outText = keptAll.added ? keptAll.text : res.text;
+    state.applied.push({ before: '(일괄 치환 ' + res.applied + '건)', after: '문장 단위 교체 · 원문 ' + text.length + '자 → ' + outText.length + '자' + (keptAll.added ? ' · 심의필 보존' : '') });
+    setEditorValue(outText);
+    rescan();
+    showToast(res.applied + '건을 고쳤습니다.' + (keptAll.added ? ' 심의필 번호는 보존했습니다. 내용이 바뀌었으니 재심의가 필요합니다.' : ' 문장이 통째로 바뀐 곳은 의미가 맞는지 꼭 다시 읽어 주세요.'));
+  }
+
+  function undo() {
+    if (!state.undoStack.length) return;
+    var prev = state.undoStack.pop();
+    setEditorValue(prev.text);
+    state.applied = prev.applied || [];
+    rescan();
+    showToast('이전 상태로 되돌렸습니다.');
+  }
+
+  /* 현재 문구를 클립보드로 복사 */
+  function copyEditorText() {
+    var text = editor.value;
+    if (!text.trim()) { showToast('복사할 문구가 없습니다.'); return; }
+    copyText(text, '현재 문구를 클립보드에 복사했습니다.');
+  }
+
+  /* ── 심의필 번호 보존 ───────────────────────
+     치환·일괄 수정 과정에서 심의필 번호가 사라지지 않도록 원문의 심의필 표기를 추출해 누락 시 문구 끝에 다시 붙인다. */
+  var REVIEW_MARK = /(?:\(\s*)?(?:의료광고\s*)?심의필[^)\n]{0,40}\)?|심의\s*번호\s*[:：]?\s*제?\s*[0-9A-Za-z가-힣\-–]{1,20}호?/g;
+  function extractReviewMarks(text) {
+    var out = [], m; REVIEW_MARK.lastIndex = 0;
+    while ((m = REVIEW_MARK.exec(String(text || ''))) !== null) {
+      var tok = m[0].trim();
+      if (tok && out.indexOf(tok) < 0) out.push(tok);
+    }
+    return out;
+  }
+  function preserveReviewMarks(orig, next) {
+    var marks = extractReviewMarks(orig);
+    if (!marks.length) return { text: next, added: 0 };
+    var add = [];
+    for (var i = 0; i < marks.length; i++) {
+      var core = marks[i].replace(/^[\(\s]+|[\)\s]+$/g, '');
+      if (core && next.indexOf(core) < 0) add.push(marks[i].charAt(0) === '(' ? marks[i] : '(' + core + ')');
+    }
+    if (!add.length) return { text: next, added: 0 };
+    return { text: next.replace(/\s+$/, '') + '\n' + add.join(' '), added: add.length };
+  }
+
+  function clearAiResult() {
+    $('aiResult').innerHTML = '';
+    $('aiError').style.display = 'none';
+    $('aiError').textContent = '';
+  }
+
+  /* ── 렌더: 점수 ─────────────────────────── */
+  var RING_C = 326.7;
+  function renderScore() {
+    var active = activeAll();
+    var score = computeScore(active);
+    var g = gradeOf(score, active.length);
+    $('ringNum').textContent = String(score);
+    var fg = $('ringFg');
+    fg.style.stroke = g.color;
+    fg.setAttribute('stroke-dashoffset', String(RING_C * (1 - score / 100)));
+    var badge = $('gradeBadge');
+    badge.textContent = (state.scanned && editor.value.trim()) ? g.label : '검수 대기';
+    badge.className = 'grade-badge ' + ((state.scanned && editor.value.trim()) ? g.cls : 'g-safe');
+    var sub = $('scoreSub');
+    if (!editor.value.trim()) sub.textContent = '문구를 입력하고 검수하면 위험도와 지적사항이 표시됩니다.';
+    else if (!state.scanned) sub.textContent = '검수를 실행하면 위험도와 지적사항이 표시됩니다.';
+    else sub.textContent = g.sub + ' 지적 ' + active.length + '건.';
+    $('scoreBarFill').style.width = score + '%';
+    $('scoreBarFill').style.background = g.color;
+
+    var cnt = { fatal: 0, warn: 0, info: 0, ai: 0 };
+    active.forEach(function (f) { if (f.source === 'ai') cnt.ai++; cnt[f.sev]++; });
+    var chips = '';
+    if (active.length === 0) {
+      chips = '<span class="count-chip zero"><i></i>지적 0건</span>';
+    } else {
+      if (cnt.fatal) chips += '<span class="count-chip fatal"><i></i>치명 ' + cnt.fatal + '</span>';
+      if (cnt.warn) chips += '<span class="count-chip warn"><i></i>주의 ' + cnt.warn + '</span>';
+      if (cnt.info) chips += '<span class="count-chip info"><i></i>권장수정 ' + cnt.info + '</span>';
+      if (cnt.ai) chips += '<span class="count-chip ai"><i></i>AI 문맥 ' + cnt.ai + '</span>';
+    }
+    $('counts').innerHTML = chips;
+
+    /* 제재 수준: 남은 지적 중 가장 무거운 등급의 현행 법령상 제재를 표시 */
+    var rs = $('riskSanction');
+    if (rs) {
+      if (!state.scanned || !active.length) rs.innerHTML = '';
+      else {
+        var sortedPen = active.slice().sort(function (a, b) { return SEV[a.sev].rank - SEV[b.sev].rank; });
+        var worst = null;
+        for (var pi = 0; pi < sortedPen.length; pi++) { if (sortedPen[pi].penalty) { worst = sortedPen[pi]; break; } }
+        rs.innerHTML = worst ? ('<b>최대 제재 위험</b> ' + escapeHtml(worst.penaltyShort || '') + ' <span>' + escapeHtml(worst.penalty) + '</span>') : '';
+      }
+    }
+
+    $('scoreMeta').textContent = state.scanned
+      ? ('로컬 규칙 ' + packRuleCount(state.pack) + '개 · ' + state.scanTimeMs.toFixed(1) + 'ms' + (state.lastScanAt ? ' · ' + state.lastScanAt : '') +
+         (state.suppressed && state.suppressed.length ? ' · 문맥 제외 ' + state.suppressed.length + '건' : '') +
+         (state.truncated && state.truncated.length ? ' · 상한 도달 ' + state.truncated.length + '규칙' : ''))
+      : '대기 중';
+  }
+
+  /* ── 렌더: 하이라이트 ───────────────────── */
+  function renderHighlight() {
+    var text = editor.value;
+    var box = $('hlBody');
+    if (!text.trim()) {
+      box.innerHTML = '<span class="empty">문구를 입력하거나 샘플을 불러오면 위험 구문이 색으로 표시됩니다.</span>';
+      return;
+    }
+    if (!state.scanned) {
+      box.innerHTML = '<span class="empty">검수를 실행하면 위험 구문이 색으로 표시됩니다.</span>';
+      return;
+    }
+    var active = activeAll().filter(function (f) { return f.start >= 0 && f.end > f.start && f.end <= text.length; });
+    active.sort(function (a, b) { return a.start - b.start || a.end - b.end; });
+    // 하이라이트 충돌 방지(앞선 것 우선)
+    var usable = [], pos = 0;
+    for (var i = 0; i < active.length; i++) {
+      var f = active[i];
+      if (f.start >= pos) { usable.push(f); pos = f.end; }
+    }
+    var html = '', cursor = 0;
+    for (var j = 0; j < usable.length; j++) {
+      var u = usable[j];
+      if (u.start > cursor) html += escapeHtml(text.slice(cursor, u.start));
+      var sevCls = u.source === 'ai' ? 'ai' : u.sev;
+      html += '<mark class="hl sev-' + sevCls + (state.selectedKey === u.key ? ' active' : '') + '" data-key="' + escapeHtml(u.key) + '" title="' + escapeHtml(SEV[u.sev].label + ' · ' + u.title) + '">' + escapeHtml(text.slice(u.start, u.end)) + '</mark>';
+      cursor = u.end;
+    }
+    if (cursor < text.length) html += escapeHtml(text.slice(cursor));
+    box.innerHTML = html;
+  }
+
+  /* ── 렌더: 지적 카드 ────────────────────── */
+  function findingCardHtml(f, ai) {
+    var sevCls = ai ? 'ai' : f.sev;
+    var badge = ai ? ('AI ' + SEV[f.sev].label) : SEV[f.sev].label;
+    var quote = f.isMissing ? ('문서 누락 · <b>' + escapeHtml(f.title) + '</b>') : ('&ldquo;<b>' + escapeHtml(f.match) + '</b>&rdquo;');
+    var html = '<article class="finding sev-' + sevCls + (state.selectedKey === f.key ? ' active' : '') + '" data-card-key="' + escapeHtml(f.key) + '" tabindex="0">';
+    html += '<div class="finding-top"><span class="sev-badge ' + sevCls + '">' + badge + '</span>';
+    html += '<div style="flex:1;min-width:0"><div class="finding-title">' + escapeHtml(f.title) + '</div><div class="finding-cat">' + escapeHtml(f.cat) + (f.source === 'ai' ? ' · AI 문맥 판단(참고)' : '') + '</div></div></div>';
+    html += '<div class="quote">' + quote + '</div>';
+    html += '<div class="law-line"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 7h14M7 7l-3 6h6l-3-6zM17 7l-3 6h6l-3-6z"/></svg><span>' + escapeHtml(f.law) + '</span></div>';
+    if (f.penalty && !ai) {
+      html += '<div class="penalty-line"><b>제재 수준</b><span>' + escapeHtml(f.penalty) + '</span></div>';
+    }
+    html += '<div class="guide">' + escapeHtml(f.guide) + '</div>';
+    if (f.suggestions && f.suggestions.length) {
+      var sug0 = f.suggestions[0];
+      var exp0 = toneVariant(sug0, state.pack);
+      html += '<div class="suggest-row"><span class="suggest-label">안전 대체안</span>';
+      html += '<button type="button" class="suggest-btn tone-info" data-key="' + escapeHtml(f.key) + '" data-idx="0" data-ai="' + (ai ? '1' : '0') + '"><span class="tone-tag">정보형</span>' + escapeHtml(sug0) + '</button>';
+      if (exp0 && exp0 !== sug0) {
+        html += '<button type="button" class="suggest-btn tone-exp" data-key="' + escapeHtml(f.key) + '" data-idx="0" data-tone="exp" data-ai="' + (ai ? '1' : '0') + '"><span class="tone-tag">감성형</span>' + escapeHtml(exp0) + '</button>';
+      }
+      for (var si = 1; si < f.suggestions.length; si++) {
+        html += '<button type="button" class="suggest-btn" data-key="' + escapeHtml(f.key) + '" data-idx="' + si + '" data-ai="' + (ai ? '1' : '0') + '">' + escapeHtml(f.suggestions[si]) + '</button>';
+      }
+      html += '</div>';
+    }
+    html += '<div class="finding-actions">';
+    if (!f.isMissing) {
+      html += '<button type="button" class="text-btn custom-toggle" data-key="' + escapeHtml(f.key) + '">직접 수정</button>';
+    }
+    if (f.suggestions && f.suggestions.length) {
+      html += '<button type="button" class="text-btn copy-suggest-btn" data-key="' + escapeHtml(f.key) + '">감성형 대체안 복사</button>';
+    }
+    html += '<button type="button" class="text-btn dismiss-btn" data-key="' + escapeHtml(f.key) + '">이 항목 무시</button>';
+    html += '</div>';
+    if (!f.isMissing) {
+      html += '<div class="custom-edit" data-edit-for="' + escapeHtml(f.key) + '"><input type="text" class="custom-input" value="' + escapeHtml(f.match) + '" aria-label="직접 수정할 문구"><button type="button" class="btn btn-sm custom-apply" data-key="' + escapeHtml(f.key) + '" data-ai="' + (ai ? '1' : '0') + '">적용</button></div>';
+    }
+    html += '</article>';
+    return html;
+  }
+
+  function renderFindings() {
+    var text = editor.value;
+    var localActive = activeLocal();
+    var dismissedCount = 0;
+    var all = state.findings.concat(state.aiFindings);
+    for (var d = 0; d < all.length; d++) if (state.dismissed[all[d].key]) dismissedCount++;
+
+    var filtered = localActive.filter(function (f) { return state.filter === 'all' || f.sev === state.filter; });
+    filtered.sort(function (a, b) {
+      var r = SEV[a.sev].rank - SEV[b.sev].rank;
+      if (r !== 0) return r;
+      return a.start - b.start;
+    });
+
+    var list = $('findingList');
+    if (!text.trim()) {
+      list.innerHTML = '<div class="empty-state"><b>아직 검수 결과가 없습니다</b>왼쪽에 문구를 붙여넣거나 샘플을 불러오세요.</div>';
+      $('findingCount').textContent = '';
+    } else if (!state.scanned) {
+      list.innerHTML = '<div class="empty-state"><b>검수를 기다리는 중입니다</b>검수하기를 누르거나 Ctrl/⌘+Enter를 누르세요.</div>';
+      $('findingCount').textContent = '';
+    } else if (!filtered.length) {
+      var msg = localActive.length ? '선택한 등급의 지적사항이 없습니다.' : '로컬 규칙에서 탐지된 위험 표현이 없습니다.';
+      list.innerHTML = '<div class="clean-state"><b>표시할 지적사항이 없습니다</b>' + msg + '</div>';
+      $('findingCount').textContent = '· 로컬 ' + localActive.length + '건';
+    } else {
+      var h = '';
+      for (var i = 0; i < filtered.length; i++) h += findingCardHtml(filtered[i], false);
+      if (dismissedCount > 0) h += '<button type="button" class="btn btn-sm" id="btnRestore" style="align-self:flex-start">무시한 항목 ' + dismissedCount + '건 복원</button>';
+      list.innerHTML = h;
+      $('findingCount').textContent = '· 로컬 ' + filtered.length + '건';
+    }
+
+    // AI 결과 영역
+    var aiActive = activeAi();
+    var aiHtml = '';
+    if (state.aiSummary) aiHtml += '<div class="ai-summary"><b>AI 요약</b><br>' + escapeHtml(state.aiSummary) + '</div>';
+    if (aiActive.length) {
+      var aiSorted = aiActive.slice().sort(function (a, b) { return SEV[a.sev].rank - SEV[b.sev].rank || (a.start || 0) - (b.start || 0); });
+      aiHtml += '<div class="finding-list">';
+      for (var j = 0; j < aiSorted.length; j++) {
+        if (state.filter !== 'all' && aiSorted[j].sev !== state.filter) continue;
+        aiHtml += findingCardHtml(aiSorted[j], true);
+      }
+      aiHtml += '</div>';
+    }
+    if (state.aiFindings.length && !aiActive.length) {
+      aiHtml += '<div class="ai-summary">AI 문맥 검수에서 추가 지적사항은 없었습니다.</div>';
+    }
+    $('aiResult').innerHTML = aiHtml;
+    $('aiResult').style.display = aiHtml ? 'block' : 'none';
+  }
+
+  /* ── 렌더: Diff ─────────────────────────── */
+  function diffTokens(a, b) {
+    var ta = a.match(/\s+|[^\s]+/g) || [];
+    var tb = b.match(/\s+|[^\s]+/g) || [];
+    var MAX = 900;
+    var truncated = false;
+    if (ta.length > MAX) { ta = ta.slice(0, MAX); truncated = true; }
+    if (tb.length > MAX) { tb = tb.slice(0, MAX); truncated = true; }
+    var n = ta.length, m = tb.length;
+    var dp = new Int32Array((n + 1) * (m + 1));
+    var i, j;
+    for (i = n - 1; i >= 0; i--) {
+      for (j = m - 1; j >= 0; j--) {
+        if (ta[i] === tb[j]) dp[i * (m + 1) + j] = dp[(i + 1) * (m + 1) + (j + 1)] + 1;
+        else dp[i * (m + 1) + j] = Math.max(dp[(i + 1) * (m + 1) + j], dp[i * (m + 1) + (j + 1)]);
+      }
+    }
+    var ops = [];
+    i = 0; j = 0;
+    while (i < n && j < m) {
+      if (ta[i] === tb[j]) { ops.push({ t: 'eq', v: ta[i] }); i++; j++; }
+      else if (dp[(i + 1) * (m + 1) + j] >= dp[i * (m + 1) + (j + 1)]) { ops.push({ t: 'del', v: ta[i] }); i++; }
+      else { ops.push({ t: 'ins', v: tb[j] }); j++; }
+    }
+    while (i < n) { ops.push({ t: 'del', v: ta[i++] }); }
+    while (j < m) { ops.push({ t: 'ins', v: tb[j++] }); }
+    return { ops: ops, truncated: truncated };
+  }
+
+  function renderDiff() {
+    var panel = $('diffPanel');
+    if (!panel.classList.contains('open')) return;
+    var base = state.baselineText, cur = editor.value;
+    var body = $('diffBody'), sum = $('diffSummary');
+    if (!base && !cur) { body.innerHTML = '<span class="hint">비교할 문구가 없습니다.</span>'; sum.textContent = ''; return; }
+    if (base === cur) { body.innerHTML = '<span class="hint">아직 수정된 내용이 없습니다. 수정안을 적용하면 여기에 전/후 차이가 표시됩니다.</span>'; sum.textContent = '변경 없음'; return; }
+    if (!base) { body.innerHTML = '<span class="hint">기준 문구가 없습니다. 검수하기를 먼저 실행하세요.</span>'; sum.textContent = ''; return; }
+    var d = diffTokens(base, cur);
+    var del = 0, ins = 0, html = '', curType = null, buf = '';
+    function flush() {
+      if (!buf) return;
+      if (curType === 'del') html += '<del>' + escapeHtml(buf) + '</del>';
+      else if (curType === 'ins') html += '<ins>' + escapeHtml(buf) + '</ins>';
+      else html += escapeHtml(buf);
+      buf = '';
+    }
+    for (var k = 0; k < d.ops.length; k++) {
+      var op = d.ops[k];
+      if (op.t === 'del') del++; if (op.t === 'ins') ins++;
+      if (op.t !== curType) { flush(); curType = op.t; }
+      buf += op.v;
+    }
+    flush();
+    body.innerHTML = html + (d.truncated ? '<div class="hint" style="margin-top:8px">(문구가 길어 앞부분 기준으로 비교했습니다)</div>' : '');
+    sum.textContent = '삭제 ' + del + '개 · 추가 ' + ins + '개 토큰' + (state.applied.length ? ' · 적용 수정 ' + state.applied.length + '건' : '');
+  }
+
+  /* ── 렌더 진입점 ────────────────────────── */
+  function render() {
+    $('charCount').textContent = editor.value.length.toLocaleString('ko-KR') + '자';
+    $('btnUndo').disabled = state.undoStack.length === 0;
+    renderScore();
+    renderHighlight();
+    renderFindings();
+    renderDiff();
+  }
+
+  function rescan(opts) {
+    opts = opts || {};
+    var text = editor.value;
+    state.findings = text.trim() ? scanText(text, state.pack) : [];
+    if (!opts.keepAI) {
+      locateAiFindings(text);
+    } else {
+      locateAiFindings(text);
+    }
+    state.scanned = true;
+    state.lastScanAt = nowLabel().slice(11);
+    if (state.selectedKey) {
+      var still = activeAll().some(function (f) { return f.key === state.selectedKey; });
+      if (!still) state.selectedKey = null;
+    }
+    render();
+  }
+
+  function selectFinding(key) {
+    state.selectedKey = key;
+    renderHighlight();
+    // 카드 active 토글 (렌더 없이 클래스만 갱신)
+    var cards = document.querySelectorAll('.finding');
+    for (var i = 0; i < cards.length; i++) {
+      var on = cards[i].getAttribute('data-card-key') === key;
+      cards[i].classList.toggle('active', on);
+      if (on) {
+        try { cards[i].scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { cards[i].scrollIntoView(); }
+      }
+    }
+  }
+
+  /* ── 팩 탭 ──────────────────────────────── */
+  function renderPackTabs() {
+    var box = $('packTabs');
+    var html = '';
+    Object.keys(PACKS).forEach(function (p) {
+      html += '<button type="button" class="pack-tab' + (state.pack === p ? ' active' : '') + '" role="tab" aria-selected="' + (state.pack === p) + '" data-pack="' + p + '">' + PACKS[p].label + '<span class="cnt">' + packRuleCount(p) + '</span></button>';
+    });
+    box.innerHTML = html;
+    $('packDesc').textContent = PACKS[state.pack].desc + ' · 적용 규칙 ' + packRuleCount(state.pack) + '개';
+  }
+  function setPack(pack, opts) {
+    if (!PACKS[pack]) return;
+    state.pack = pack;
+    state.dismissed = {};
+    state.selectedKey = null;
+    state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
+    clearAiResult();
+    renderPackTabs();
+    if (editor.value.trim()) rescan(); else render();
+  }
+
+  /* ── 샘플 ───────────────────────────────── */
+  function loadSample(key) {
+    var s = SAMPLES[key];
+    if (!s) return;
+    state.pack = s.pack;
+    state.dismissed = {};
+    state.selectedKey = null;
+    state.applied = [];
+    state.undoStack = [];
+    state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
+    clearAiResult();
+    editor.value = s.text;
+    state.baselineText = s.text;
+    state.filter = 'all';
+    setFilterButtons();
+    renderPackTabs();
+    rescan();
+    showToast('샘플 "' + s.label + '"을 불러와 즉시 검수했습니다.');
+  }
+
+  function resetAll() {
+    editor.value = '';
+    state.findings = []; state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
+    state.dismissed = {}; state.selectedKey = null; state.baselineText = '';
+    state.applied = []; state.undoStack = []; state.scanned = false; state.lastScanAt = null;
+    $('customWords').value = '';
+    $('clientName').value = ''; $('mediaName').value = '';
+    clearAiResult();
+    $('aiStatus').textContent = '';
+    render();
+    showToast('초기화했습니다.');
+  }
+
+  function setFilterButtons() {
+    var btns = document.querySelectorAll('.filter-btn');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].getAttribute('data-filter') === state.filter);
+  }
+
+  /* ── BYOK (Gemini / OpenAI) ─────────────── */
+  /* 모델 이름은 자주 바뀌고 종료된다(Gemini 2.0 Flash 2026-06-01 종료, 2.5는 신규 키에 막힘, gpt-4o-mini 2027-01-14 종료 예정).
+     빈칸이면 키로 모델 목록을 받아 고른다. 아래 값은 목록 조회가 안 될 때만 쓰는 마지막 후보다. */
+  var PROVIDER_DEFAULTS = { gemini: '', openai: '' };
+  var MODEL_CACHE = {};
+  function pickModel(provider, key) {
+    var typed = ($('aiModel').value || '').trim();
+    if (typed) return Promise.resolve(typed);
+    var ck = provider + ':' + key.slice(-6);
+    if (MODEL_CACHE[ck]) return Promise.resolve(MODEL_CACHE[ck]);
+    var req = provider === 'openai'
+      ? fetch('https://api.openai.com/v1/models', { headers: { 'Authorization': 'Bearer ' + key } })
+      : fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    return req.then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error((provider === 'openai' ? 'OpenAI' : 'Gemini') + ' 모델 목록 오류: ' + ((data.error && data.error.message) || ('HTTP ' + res.status)));
+        var names = provider === 'openai'
+          ? (data.data || []).map(function (m) { return m.id; }).filter(function (id) { return /^(gpt|o\d)/.test(id) && !/(audio|realtime|tts|transcribe|image|search|embedding|instruct)/.test(id); })
+          : (data.models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') !== -1; })
+              .map(function (m) { return String(m.name).replace(/^models\//, ''); })
+              .filter(function (id) { return /^gemini/.test(id) && !/(embedding|image|tts|audio|live|exp)/.test(id); });
+        if (!names.length) throw new Error('이 키로 쓸 수 있는 모델이 없습니다. 모델 이름을 직접 적어 주세요.');
+        /* 싸고 빠른 쪽 우선: flash/mini → 미리보기(preview) 아닌 것 → 이름 사전순 마지막(대개 최신) */
+        function score(id) { return (/(flash|mini|luna)/.test(id) ? 0 : 10) + (/preview/.test(id) ? 5 : 0) + (/lite|nano/.test(id) ? 1 : 0); }
+        names.sort(function (a, b) { return score(a) - score(b) || (a < b ? 1 : -1); });
+        MODEL_CACHE[ck] = names[0];
+        $('aiModel').placeholder = '자동: ' + names[0];
+        return names[0];
+      });
+    });
+  }
+
+  function buildAIPrompt(text, pack) {
+    var local = activeLocal().slice(0, 30).map(function (f) { return '- [' + f.sev + '] ' + f.match + ' (' + f.title + ')'; }).join('\n');
+    var clipText = text.length > 6000 ? text.slice(0, 6000) + '\n...(이하 생략)' : text;
+    return [
+      '당신은 한국 의료광고·화장품·건강기능식품 표시광고 규제 검토 보조자입니다. 법률 자문이 아니라 게시 전 참고용 위반 소지 점검을 합니다.',
+      '업종 팩: ' + PACKS[pack].label + ' (' + PACKS[pack].desc + ')',
+      '기준 법령(' + (VER.date || '버전 날짜 미상') + ' 규칙 기준): 의료법 제56조·제57조·제27조 제3항(환자 유인)·제89조·제64조, 의료법 시행령 제23조, 화장품법 제13조·제14조·제37조, 식품표시광고법 제8조·제9조·제10조·제26조·제27조, 표시광고법 제3조.',
+      '아래 광고 문구에서 로컬 규칙 엔진이 이미 잡은 항목(중복 지적 금지) 외에, 문맥으로만 판단되는 위반 소지(우회 비교, 은근한 과장, 후기·체험담 암시, 부작용 누락, 단정적 효과 표현 등)를 찾아 주세요.',
+      '반드시 입력 문구에 그대로 존재하는 "quote"만 제시하세요(원문 부분 문자열, 최대 80자). 없으면 빈 배열로 두세요.',
+      '조문 번호가 불확실하면 "확인 필요"라고 적고 지어내지 마세요.',
+      '',
+      '[로컬 엔진이 이미 잡은 항목]',
+      local || '(없음)',
+      '',
+      '[검수할 광고 문구]',
+      '"""',
+      clipText,
+      '"""',
+      '',
+      '아래 JSON 객체 하나만 출력하세요(코드펜스·설명 금지):',
+      '{"summary":"전체 문맥 검토 요약 2~3문장", "findings":[{"quote":"입력 문구의 정확한 부분 문자열", "severity":"fatal|warn|info", "category":"유형", "title":"짧은 제목", "law":"근거 조문 또는 확인 필요", "guide":"이유와 수정 방향", "rewrite":"클릭 한 번으로 바꿀 안전 문구(선택, 없으면 빈 문자열)"}]}'
+    ].join('\n');
+  }
+
+  function extractJson(text) {
+    if (!text) throw new Error('AI 응답이 비어 있습니다.');
+    var s = String(text).trim();
+    s = s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    try { return JSON.parse(s); } catch (e1) { /* fallthrough */ }
+    var startObj = s.indexOf('{'), startArr = s.indexOf('[');
+    var start = startObj === -1 ? startArr : (startArr === -1 ? startObj : Math.min(startObj, startArr));
+    var end = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));
+    if (start !== -1 && end > start) {
+      var sub = s.slice(start, end + 1);
+      try { return JSON.parse(sub); } catch (e2) { /* fallthrough */ }
+    }
+    throw new Error('AI 응답을 JSON으로 해석하지 못했습니다.');
+  }
+
+  function normalizeAIResponse(parsed) {
+    var obj = parsed;
+    if (Array.isArray(obj)) obj = { summary: '', findings: obj };
+    var items = obj.findings || obj.results || obj.issues || obj.violations || [];
+    if (!Array.isArray(items)) items = [];
+    var summary = (obj.summary || obj.overall || obj.요약 || '');
+    var mapped = [];
+    for (var i = 0; i < items.length && i < 40; i++) {
+      var it = items[i] || {};
+      var quote = String(it.quote || it.text || it.phrase || '').trim();
+      if (!quote) continue;
+      var sv = String(it.severity || it.level || 'warn').toLowerCase();
+      var sev = 'warn';
+      if (/fatal|critical|high|치명|심각/.test(sv)) sev = 'fatal';
+      else if (/info|low|minor|권장|경미/.test(sv)) sev = 'info';
+      var rewrite = String(it.rewrite || it.suggestion || it.fix || '').trim();
+      mapped.push({
+        key: 'AI::' + quote.slice(0, 80),
+        ruleId: 'AI', cat: it.category || 'AI 문맥', sev: sev, source: 'ai',
+        title: String(it.title || '문맥상 위반 소지').slice(0, 120),
+        law: String(it.law || 'AI 문맥 판단 — 조문은 원문 확인 필요').slice(0, 180),
+        guide: String(it.guide || it.reason || '').slice(0, 600),
+        match: quote.slice(0, 120), quote: quote,
+        start: -1, end: -1,
+        suggestions: rewrite ? [rewrite.slice(0, 200)] : [],
+        append: null, isMissing: false
+      });
+    }
+    return { summary: String(summary).slice(0, 800), findings: mapped };
+  }
+
+  function callGemini(model, key, prompt) {
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },   /* URL 쿼리에 키를 넣으면 기록·리퍼러에 남는다 */
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 8192 }
+      })
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          var msg = (data.error && data.error.message) || ('HTTP ' + res.status);
+          if (res.status === 404) msg += ' — 이 키로 쓸 수 없는 모델입니다. 모델 칸을 비우면 쓸 수 있는 모델을 자동으로 고릅니다.';
+          if (res.status === 429) msg += ' — 무료 한도를 넘었습니다. 잠시 뒤 다시 시도하세요.';
+          throw new Error('Gemini API 오류: ' + msg);
+        }
+        if (data.promptFeedback && data.promptFeedback.blockReason) throw new Error('Gemini가 안전 필터로 요청을 막았습니다(' + data.promptFeedback.blockReason + '). 의료 문구는 종종 막히니 OpenAI로 바꿔 보세요.');
+        var cand = data.candidates && data.candidates[0];
+        var parts = cand && cand.content && cand.content.parts;
+        var text = parts ? parts.map(function (p) { return p.thought ? '' : (p.text || ''); }).join('') : '';
+        if (cand && cand.finishReason && cand.finishReason !== 'STOP' && !text) throw new Error('Gemini 응답이 비었습니다(' + cand.finishReason + '). 문구를 줄이거나 다른 모델로 시도하세요.');
+        if (cand && cand.finishReason === 'MAX_TOKENS') text = text + '\n';   /* extractJson이 잘린 JSON을 감지해 오류로 알린다 */
+        return text;
+      });
+    });
+  }
+
+  function callOpenAI(model, key, prompt, noTemp) {
+    var body = { model: model, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: prompt }] };
+    if (!noTemp && !/^(gpt-[5-9]|o\d)/.test(model)) body.temperature = 0.1;
+    return fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          var msg = (data.error && data.error.message) || ('HTTP ' + res.status);
+          if (!noTemp && body.temperature !== undefined && /temperature/i.test(msg)) return callOpenAI(model, key, prompt, true);
+          if (res.status === 401) msg += ' — 키가 틀렸거나 다른 제공자의 키입니다.';
+          if (res.status === 404) msg += ' — 이 키로 쓸 수 없는 모델입니다. 모델 칸을 비우면 자동으로 고릅니다.';
+          throw new Error('OpenAI API 오류: ' + msg);
+        }
+        var ch = data.choices && data.choices[0];
+        if (ch && ch.message && ch.message.refusal) throw new Error('OpenAI가 답을 거절했습니다: ' + ch.message.refusal);
+        if (ch && ch.finish_reason === 'length') throw new Error('OpenAI 응답이 길이 제한으로 잘렸습니다. 문구를 나눠서 검수하세요.');
+        return (ch && ch.message && ch.message.content) || '';
+      });
+    });
+  }
+
+  function setAiError(msg) {
+    state.aiError = msg || '';
+    var el = $('aiError');
+    if (msg) { el.textContent = msg; el.style.display = 'block'; }
+    else { el.textContent = ''; el.style.display = 'none'; }
+  }
+
+  function runAIScan() {
+    if (state.aiBusy) return;
+    var text = editor.value;
+    var provider = $('aiProvider').value;
+    var key = ($('aiKey').value || '').trim();
+    setAiError('');
+    if (!text.trim()) { setAiError('먼저 검수할 문구를 입력하세요.'); return; }
+    if (!key) { setAiError('API 키를 입력하세요. 키 없이도 로컬 룰 엔진 검수는 정상 동작합니다.'); return; }
+    if (!state.scanned) rescan();
+    state.aiBusy = true;
+    $('aiStatus').textContent = 'AI 문맥 검수 중…';
+    $('btnAI').disabled = true;
+    var t0 = Date.now();
+    var prompt = buildAIPrompt(text, state.pack);
+    var p = pickModel(provider, key).then(function (model) {
+      $('aiStatus').textContent = 'AI 문맥 검수 중… (' + model + ')';
+      return provider === 'openai' ? callOpenAI(model, key, prompt) : callGemini(model, key, prompt);
+    });
+    p.then(function (raw) {
+      var parsed = extractJson(raw);
+      var norm = normalizeAIResponse(parsed);
+      state.aiFindings = norm.findings;
+      state.aiSummary = norm.summary;
+      locateAiFindings(editor.value);
+      $('aiStatus').textContent = 'AI 검수 완료 · ' + norm.findings.length + '건 · ' + ((Date.now() - t0) / 1000).toFixed(1) + 's';
+      rescan();
+      showToast('AI 문맥 검수 결과 ' + norm.findings.length + '건을 반영했습니다.');
+    }).catch(function (err) {
+      var msg = (err && err.message) ? err.message : String(err);
+      if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) msg = '네트워크 요청에 실패했습니다. API 키·모델명·인터넷 연결과 해당 제공자의 브라우저 호출 허용 여부를 확인하세요. (' + msg + ')';
+      setAiError(msg);
+      $('aiStatus').textContent = 'AI 검수 실패';
+    }).then(function () {
+      state.aiBusy = false;
+      $('btnAI').disabled = false;
+    });
+  }
+
+  /* ── 리포트 ─────────────────────────────── */
+  function buildReportHTML() {
+    var text = editor.value;
+    var active = activeAll();
+    var score = computeScore(active);
+    var g = gradeOf(score, active.length);
+    var sevLabel = function (f) { return f.source === 'ai' ? ('AI ' + SEV[f.sev].label) : SEV[f.sev].label; };
+    var sorted = active.slice().sort(function (a, b) {
+      var r = SEV[a.sev].rank - SEV[b.sev].rank; if (r !== 0) return r;
+      return (a.start || 0) - (b.start || 0);
+    });
+    var rows = '';
+    if (!sorted.length) {
+      rows = '<tr><td colspan="6" style="text-align:center">탐지된 위험 표현이 없습니다.</td></tr>';
+    } else {
+      sorted.forEach(function (f, i) {
+        var expr = f.isMissing ? ('(문서 누락) ' + escapeHtml(f.title)) : ('&ldquo;' + escapeHtml(f.match) + '&rdquo;');
+        var fix = (f.suggestions && f.suggestions.length) ? ('제안: ' + escapeHtml(f.suggestions[0])) : '';
+        rows += '<tr><td>' + (i + 1) + '</td><td class="sev ' + (f.source === 'ai' ? 'ai' : f.sev) + '">' + sevLabel(f) + '</td><td>' + expr + '</td><td>' + escapeHtml(f.law) + '</td><td>' + escapeHtml(f.guide) + (fix ? '<br><b>' + fix + '</b>' : '') + '</td><td>' + escapeHtml(f.cat) + '</td></tr>';
+      });
+    }
+    var appliedHtml = '';
+    if (state.applied.length) {
+      appliedHtml = '<h2>적용한 수정 내역 (' + state.applied.length + '건)</h2><ol class="r-list">';
+      state.applied.slice(0, 40).forEach(function (a) {
+        appliedHtml += '<li><del>' + escapeHtml(a.before) + '</del> → <ins style="text-decoration:none;font-weight:700">' + escapeHtml(a.after) + '</ins></li>';
+      });
+      appliedHtml += '</ol>';
+    }
+    var aiHtml = '';
+    if (state.aiSummary) aiHtml = '<h2>AI 문맥 검수 요약 (BYOK · 참고용)</h2><p style="font-size:11px;margin:0 0 6px">' + escapeHtml(state.aiSummary) + '</p>';
+    var client = ($('clientName').value || '').trim();
+    var media = ($('mediaName').value || '').trim();
+    var counts = { fatal: 0, warn: 0, info: 0, ai: 0 };
+    active.forEach(function (f) { if (f.source === 'ai') counts.ai++; counts[f.sev]++; });
+    var html = '';
+    html += '<div class="report">';
+    html += '<h1>광고 문구 자체 점검 리포트</h1>';
+    html += '<div class="report-sub">' + escapeHtml(PACKS[state.pack].label) + ' 업종 팩 · ' + escapeHtml(VER.date) + ' 법령 기준 · AdCheck 로컬 룰 엔진' + (state.aiFindings.length ? ' + BYOK AI 문맥 검수' : '') + '</div>';
+    html += '<div class="r-meta">';
+    html += '<div><span>점검 일시</span><b>' + escapeHtml(nowLabel()) + '</b></div>';
+    html += '<div><span>업종 팩</span><b>' + escapeHtml(PACKS[state.pack].label) + '</b></div>';
+    html += '<div><span>기관·브랜드</span><b>' + (client ? escapeHtml(client) : '—') + '</b></div>';
+    html += '<div><span>매체·채널</span><b>' + (media ? escapeHtml(media) : '—') + '</b></div>';
+    html += '</div>';
+    html += '<div class="r-score"><div><div class="r-score-num">' + score + '</div><div class="r-score-label">위험도 / 100</div></div>';
+    html += '<div><div class="r-grade" style="color:' + g.color + '">' + g.label + '</div>';
+    html += '<div style="font-size:11px;color:#444">치명 ' + counts.fatal + ' · 주의 ' + counts.warn + ' · 권장수정 ' + counts.info + (counts.ai ? ' · AI 문맥 ' + counts.ai : '') + ' · 총 ' + active.length + '건</div></div>';
+    html += '<div style="font-size:10.5px;color:#555;margin-left:auto;max-width:46%">' + escapeHtml(g.sub) + '</div></div>';
+    html += '<h2>지적사항 상세 (' + active.length + '건)</h2>';
+    html += '<table><thead><tr><th style="width:26px">No</th><th style="width:52px">등급</th><th style="width:19%">지적 표현</th><th style="width:24%">근거 법령</th><th>수정 가이드</th><th style="width:70px">유형</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    html += aiHtml;
+    html += appliedHtml;
+    html += '<h2>검수 기준 문구 (현재 본문)</h2>';
+    html += '<div style="border:1px solid #d5d5d5;border-radius:6px;padding:8px 10px;white-space:pre-wrap;font-size:10.5px;max-height:150px;overflow:hidden">' + (text.trim() ? escapeHtml(text) : '(본문 없음)') + '</div>';
+    html += '<div class="r-disclaimer"><b>면책 고지 · 반드시 확인하세요</b>이 리포트는 게시 전 위험 요소를 미리 확인하기 위한 <b>사전 참고용 자동 진단 결과</b>이며, 「변호사법」상 법률 자문이나 의료법 제57조에 따른 의료광고 자율심의기구의 사전심의를 대체하지 않습니다. 규칙 기반 탐지는 문맥을 완전히 반영하지 못하므로 과탐(오탐)과 미탐이 모두 있을 수 있습니다. 검수 결과는 적법성·심의 통과를 보증하지 않으며, 광고 게재 여부의 최종 판단과 그에 따른 행정처분·분쟁 등 모든 책임은 게시자에게 있습니다. 의료광고는 심의 대상 매체인 경우 사전심의를 받고 심의필 번호를 표시해야 합니다. 제재 수준: ' + escapeHtml(PACKS[state.pack].sanction) + '</div>';
+    html += '<div class="r-foot"><span>AdCheck — 브라우저 로컬 검수 · 정적 사이트 (입력 문구 서버 전송 없음)</span><span>법령 기준일 ' + escapeHtml(VER.date) + ' · ' + escapeHtml(VER[state.pack] || '') + '</span></div>';
+    html += '</div>';
+    return html;
+  }
+
+  function openReport() {
+    if (!editor.value.trim()) { showToast('먼저 검수할 문구를 입력하세요.'); return; }
+    if (!state.scanned) rescan();
+    var html = buildReportHTML();
+    $('reportBody').innerHTML = html;
+    $('printArea').innerHTML = html;
+    $('reportOverlay').classList.add('open');
+  }
+  function closeReport() { $('reportOverlay').classList.remove('open'); }
+
+  /* ── 이벤트 연결 ────────────────────────── */
+  var debounceTimer = null;
+  editor.addEventListener('input', function () {
+    $('charCount').textContent = editor.value.length.toLocaleString('ko-KR') + '자';
+    if (!editor.value.trim()) {
+      state.findings = []; state.scanned = false; state.selectedKey = null;
+      render();
+      return;
+    }
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(function () {
+      if (!editor.value.trim()) return;
+      rescan();
+    }, 220);
+  });
+  editor.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(debounceTimer);
+      if (editor.value.trim()) rescan(); else render();
+      showToast('즉시 검수했습니다.');
+    }
+  });
+
+  $('btnScan').addEventListener('click', function () {
+    clearTimeout(debounceTimer);
+    if (!editor.value.trim()) { showToast('문구를 입력하세요.'); return; }
+    state.baselineText = editor.value;
+    rescan();
+    showToast('검수 완료 · 지적 ' + activeAll().length + '건');
+  });
+  $('btnApplyAll').addEventListener('click', applyAllSafe);
+  $('btnUndo').addEventListener('click', undo);
+  if ($('btnCopy')) $('btnCopy').addEventListener('click', copyEditorText);
+  $('btnDiff').addEventListener('click', function () {
+    var panel = $('diffPanel');
+    panel.classList.toggle('open');
+    if (panel.classList.contains('open')) {
+      if (!state.baselineText && editor.value.trim()) state.baselineText = editor.value;
+      renderDiff();
+      try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+    }
+  });
+  $('btnReset').addEventListener('click', resetAll);
+  $('btnReport').addEventListener('click', openReport);
+  $('btnCloseReport').addEventListener('click', closeReport);
+  $('btnPrint').addEventListener('click', function () {
+    if (!$('printArea').innerHTML) $('printArea').innerHTML = buildReportHTML();
+    window.print();
+  });
+  $('reportOverlay').addEventListener('click', function (e) { if (e.target === this) closeReport(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('reportOverlay').classList.contains('open')) closeReport(); });
+
+  $('packTabs').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.pack-tab') : null;
+    if (!btn) return;
+    setPack(btn.getAttribute('data-pack'));
+  });
+  $('samples').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.sample-btn') : null;
+    if (!btn) return;
+    loadSample(btn.getAttribute('data-sample'));
+  });
+  $('customWords').addEventListener('input', function () {
+    if (editor.value.trim()) { clearTimeout(debounceTimer); debounceTimer = setTimeout(function () { rescan(); }, 200); }
+  });
+  $('filterTabs').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.filter-btn') : null;
+    if (!btn) return;
+    state.filter = btn.getAttribute('data-filter');
+    setFilterButtons();
+    renderFindings();
+  });
+
+  // 공통: 제안 적용 / 무시 / 직접 수정
+  function findFinding(key) {
+    var all = state.findings.concat(state.aiFindings);
+    for (var i = 0; i < all.length; i++) if (all[i].key === key) return all[i];
+    return null;
+  }
+  function handleActionClick(e) {
+    var t = e.target;
+    var card = t.closest ? t.closest('.finding') : null;
+    var sugBtn = t.closest ? t.closest('.suggest-btn') : null;
+    if (sugBtn) {
+      e.stopPropagation();
+      var k = sugBtn.getAttribute('data-key'), idx = Number(sugBtn.getAttribute('data-idx')) || 0;
+      var f = findFinding(k);
+      if (f && f.suggestions && f.suggestions[idx] !== undefined) {
+        var sug = sugBtn.getAttribute('data-tone') === 'exp' ? toneVariant(f.suggestions[idx], state.pack) : f.suggestions[idx];
+        applyReplacement(f, sug, idx);
+      }
+      return;
+    }
+    var copySug = t.closest ? t.closest('.copy-suggest-btn') : null;
+    if (copySug) {
+      e.stopPropagation();
+      var fcs = findFinding(copySug.getAttribute('data-key'));
+      if (fcs && fcs.suggestions && fcs.suggestions.length) copyText(toneVariant(fcs.suggestions[0], state.pack), '감성형 대체안을 클립보드에 복사했습니다.');
+      return;
+    }
+    var dismissBtn = t.closest ? t.closest('.dismiss-btn') : null;
+    if (dismissBtn) {
+      e.stopPropagation();
+      var dk = dismissBtn.getAttribute('data-key');
+      state.dismissed[dk] = true;
+      if (state.selectedKey === dk) state.selectedKey = null;
+      render();
+      showToast('이 항목을 무시했습니다. 결과에서 제외됩니다.');
+      return;
+    }
+    var cToggle = t.closest ? t.closest('.custom-toggle') : null;
+    if (cToggle) {
+      e.stopPropagation();
+      var ck = cToggle.getAttribute('data-key');
+      var editBox = null;
+      var boxes = document.querySelectorAll('.custom-edit');
+      for (var i = 0; i < boxes.length; i++) if (boxes[i].getAttribute('data-edit-for') === ck) editBox = boxes[i];
+      if (editBox) {
+        editBox.classList.toggle('open');
+        if (editBox.classList.contains('open')) { var inp = editBox.querySelector('input'); if (inp) { inp.focus(); inp.select(); } }
+      }
+      return;
+    }
+    var cApply = t.closest ? t.closest('.custom-apply') : null;
+    if (cApply) {
+      e.stopPropagation();
+      var ak = cApply.getAttribute('data-key');
+      var box = cApply.closest('.custom-edit');
+      var input = box ? box.querySelector('input') : null;
+      var f2 = findFinding(ak);
+      if (f2 && input) {
+        var val = input.value;
+        if (val === f2.match) { showToast('수정할 문구를 입력하세요.'); return; }
+        applyReplacement(f2, val, 0);
+      }
+      return;
+    }
+    var restoreBtn = t.closest ? t.closest('#btnRestore') : null;
+    if (restoreBtn) { state.dismissed = {}; render(); showToast('무시한 항목을 복원했습니다.'); return; }
+    if (card) {
+      var ck2 = card.getAttribute('data-card-key');
+      if (ck2) selectFinding(ck2);
+    }
+  }
+  $('findingList').addEventListener('click', handleActionClick);
+  $('aiResult').addEventListener('click', handleActionClick);
+  $('hlBody').addEventListener('click', function (e) {
+    var mark = e.target.closest ? e.target.closest('mark.hl') : null;
+    if (!mark) return;
+    selectFinding(mark.getAttribute('data-key'));
+  });
+
+  // AI 패널
+  function keySlot(p) { return 'adcheck_ai_key_' + p; }
+  function loadKeyFor(p) {
+    var k = '';
+    try { k = sessionStorage.getItem(keySlot(p)) || ''; } catch (e) {}
+    $('aiKey').value = k;
+    $('aiRemember').checked = !!k;
+  }
+  function saveKey() {
+    try {
+      var p = $('aiProvider').value;
+      if ($('aiRemember').checked && $('aiKey').value) sessionStorage.setItem(keySlot(p), $('aiKey').value);
+      else sessionStorage.removeItem(keySlot(p));
+    } catch (e) {}
+  }
+  $('aiProvider').addEventListener('change', function () {
+    $('aiModel').value = '';
+    $('aiModel').placeholder = '비우면 키로 쓸 수 있는 모델을 자동 선택';
+    loadKeyFor(this.value);           /* Gemini 키가 OpenAI로 전송되는 사고 방지 */
+  });
+  $('btnAI').addEventListener('click', runAIScan);
+  $('aiRemember').addEventListener('change', saveKey);
+  $('aiKey').addEventListener('input', saveKey);
+  $('aiModel').value = '';
+  $('aiModel').placeholder = '비우면 키로 쓸 수 있는 모델을 자동 선택';
+  loadKeyFor($('aiProvider').value);
+
+  /* ── 일괄 대량 검수(Batch Mode) ─────────────────────────
+     한 줄에 하나(또는 "이름,문구" CSV)를 붙여넣으면 현재 업종 팩으로 전부 검수해 위험도 순으로 정렬한다. */
+  var BATCH_SAMPLE = [
+    '임플란트 이벤트 배너,12월 개원 이벤트! 임플란트 1+1 오늘만 40% 할인!',
+    '국내 최고 의료진이 100% 완치를 보장합니다',
+    '시술 후 주의사항과 부작용 가능성을 충분히 설명드립니다',
+    '비포&애프터 사진 공개! 수술 전후 비교',
+    '가격은 홈페이지 공지사항에서 확인하실 수 있습니다',
+    '연예인도 찾는 피부과, 한 번에 성공 보장',
+    '예약 변경은 진료일 전날까지 전화로 부탁드립니다',
+    '100% 完治 보장 — 無부작용 시술'
+  ].join('\n');
+  var batchState = { rows: [], ms: 0, pack: null, at: '' };
+  function batchParse(raw) {
+    var lines = String(raw || '').split(/\r?\n/), out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].replace(/^\uFEFF/, '').trim();
+      if (!line) continue;
+      var name = '', text = line;
+      var tab = line.indexOf('\t'), comma = line.indexOf(',');
+      var sep = tab >= 0 ? tab : -1;
+      if (sep < 0 && comma > 0 && comma < 40) sep = comma;
+      if (sep > 0) {
+        var first = line.slice(0, sep).trim(), rest = line.slice(sep + 1).trim();
+        if (rest.length >= 4 && !/[.!?。]$/.test(first)) { name = first.replace(/^"|"$/g, ''); text = rest.replace(/^"|"$/g, ''); }
+      }
+      out.push({ name: name || ('#' + (out.length + 1)), text: text });
+      if (out.length >= 500) break;
+    }
+    return out;
+  }
+  function scoreFindings(findings) {
+    var prod = 1, perRule = {}, active = findings.filter(function (f) { return !f.isMissing; });
+    for (var i = 0; i < active.length; i++) {
+      var f = active[i], rid = f.ruleId || 'X';
+      perRule[rid] = (perRule[rid] || 0) + 1;
+      if (perRule[rid] <= 2) prod *= (1 - SEV[f.sev].w);
+    }
+    var score = Math.round((1 - prod) * 100);
+    if (active.length && score < 1) score = 1;
+    return Math.max(0, Math.min(100, score));
+  }
+  function runBatch() {
+    var raw = $('batchInput') ? $('batchInput').value : '';
+    var items = batchParse(raw);
+    var sum = $('batchSummary'), table = $('batchTable');
+    if (!items.length) { if (sum) sum.textContent = '검수할 문구를 한 줄에 하나씩 입력하세요 (또는 이름,문구 순서의 CSV).'; if (table) table.innerHTML = ''; batchState.rows = []; return; }
+    var pack = state.pack;
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var rows = [];
+    for (var i = 0; i < items.length; i++) {
+      var res = ENGINE ? ENGINE.scan(items[i].text, pack, RULES) : { findings: [] };
+      var fs = res.findings || [];
+      var hits = fs.filter(function (f) { return !f.isMissing && (f.sev === 'fatal' || f.sev === 'warn'); });
+      var cnt = { fatal: 0, warn: 0, info: 0 };
+      fs.forEach(function (f) { if (!f.isMissing && cnt[f.sev] !== undefined) cnt[f.sev]++; });
+      var score = scoreFindings(fs);
+      var g = gradeOf(score, fs.filter(function (f) { return !f.isMissing; }).length);
+      rows.push({ idx: i + 1, name: items[i].name, text: items[i].text, score: score, grade: g, cnt: cnt, hits: hits, top: hits.slice(0, 3).map(function (h) { return h.title; }) });
+    }
+    var ms = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
+    rows.sort(function (a, b) { return b.score - a.score || b.cnt.fatal - a.cnt.fatal || a.idx - b.idx; });
+    batchState = { rows: rows, ms: ms, pack: pack, at: nowLabel() };
+    renderBatch();
+  }
+  function renderBatch() {
+    var rows = batchState.rows, table = $('batchTable'), sum = $('batchSummary');
+    if (!table) return;
+    if (!rows.length) { table.innerHTML = ''; if (sum) sum.textContent = ''; return; }
+    var risky = rows.filter(function (r) { return r.hits.length > 0; }).length;
+    var fatalN = rows.filter(function (r) { return r.cnt.fatal > 0; }).length;
+    if (sum) sum.textContent = rows.length + '건 검수 · ' + batchState.ms.toFixed(1) + 'ms (건당 ' + (batchState.ms / rows.length).toFixed(2) + 'ms) · 위반 소지 ' + risky + '건(치명 포함 ' + fatalN + '건) · 위험도 순 정렬 · ' + (PACKS[batchState.pack] ? PACKS[batchState.pack].label : batchState.pack) + ' 팩';
+    var h = '<table class="batch-table"><thead><tr><th>#</th><th>이름/라인</th><th>위험도</th><th>등급</th><th>치명</th><th>주의</th><th>주요 지적</th><th></th></tr></thead><tbody>';
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      h += '<tr class="' + (r.cnt.fatal ? 'row-fatal' : (r.hits.length ? 'row-warn' : 'row-safe')) + '"><td>' + (i + 1) + '</td><td><div class="b-name">' + escapeHtml(r.name) + '</div><div class="b-text">' + escapeHtml(r.text.slice(0, 90)) + (r.text.length > 90 ? '…' : '') + '</div></td>';
+      h += '<td class="b-score">' + r.score + '</td><td>' + escapeHtml(r.grade.label) + '</td><td>' + r.cnt.fatal + '</td><td>' + r.cnt.warn + '</td>';
+      h += '<td>' + (r.hits.length ? escapeHtml(r.top.join(', ')) + (r.hits.length > 3 ? ' 외 ' + (r.hits.length - 3) + '건' : '') : '—') + '</td>';
+      h += '<td><button type="button" class="btn btn-sm batch-load-btn" data-batch-idx="' + r.idx + '">불러오기</button></td></tr>';
+    }
+    h += '</tbody></table>';
+    table.innerHTML = h;
+  }
+  function csvCell(v) { v = String(v === null || v === undefined ? '' : v); return '"' + v.replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }
+  function downloadBatchCsv() {
+    if (!batchState.rows.length) { showToast('먼저 일괄 검수를 실행하세요.'); return; }
+    var lines = ['순번,이름,위험도,등급,치명,주의,권장수정,주요지적,원문'];
+    batchState.rows.forEach(function (r, i) {
+      lines.push([i + 1, r.name, r.score, r.grade.label, r.cnt.fatal, r.cnt.warn, r.cnt.info, r.top.join(' / '), r.text].map(csvCell).join(','));
+    });
+    var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'adcheck-batch-' + nowLabel().replace(/[-: ]/g, '').slice(0, 12) + '.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} a.remove(); }, 800);
+    showToast('CSV 파일을 내려받았습니다.');
+  }
+  function printBatch() {
+    if (!batchState.rows.length) { showToast('먼저 일괄 검수를 실행하세요.'); return; }
+    var pk = PACKS[batchState.pack] || { label: batchState.pack };
+    var h = '<div class="report"><h1>광고 문구 일괄 검수 리포트</h1><div class="report-sub">' + escapeHtml(pk.label) + ' 업종 팩 · ' + escapeHtml(VER.date) + ' 법령 기준 · ' + batchState.rows.length + '건 · ' + escapeHtml(batchState.at) + '</div>';
+    h += '<table><thead><tr><th>#</th><th>이름</th><th>위험도</th><th>등급</th><th>치명</th><th>주의</th><th>주요 지적</th><th>문구</th></tr></thead><tbody>';
+    batchState.rows.forEach(function (r, i) {
+      h += '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(r.name) + '</td><td>' + r.score + '</td><td>' + escapeHtml(r.grade.label) + '</td><td>' + r.cnt.fatal + '</td><td>' + r.cnt.warn + '</td><td>' + escapeHtml(r.top.join(', ')) + '</td><td>' + escapeHtml(r.text.slice(0, 200)) + '</td></tr>';
+    });
+    h += '</tbody></table><div class="r-disclaimer"><b>면책 고지</b>사전 참고용 자동 진단이며 법률 자문이나 의료광고 사전심의를 대체하지 않습니다. 검수 결과의 최종 판단과 게재 책임은 게시자에게 있습니다.</div></div>';
+    $('printArea').innerHTML = h;
+    window.print();
+  }
+  function bindBatch() {
+    var bi = $('batchInput');
+    if (!bi) return;
+    $('btnBatch').addEventListener('click', runBatch);
+    if ($('btnBatchCsv')) $('btnBatchCsv').addEventListener('click', downloadBatchCsv);
+    if ($('btnBatchPrint')) $('btnBatchPrint').addEventListener('click', printBatch);
+    if ($('btnBatchSample')) $('btnBatchSample').addEventListener('click', function () { bi.value = BATCH_SAMPLE; runBatch(); });
+    if ($('batchTable')) $('batchTable').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.batch-load-btn') : null;
+      if (!btn) return;
+      var idx = Number(btn.getAttribute('data-batch-idx'));
+      var row = null;
+      for (var i = 0; i < batchState.rows.length; i++) if (batchState.rows[i].idx === idx) row = batchState.rows[i];
+      if (!row) return;
+      editor.value = row.text; state.baselineText = row.text; state.applied = []; state.undoStack = []; state.dismissed = {};
+      rescan();
+      try { $('editor').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      showToast('일괄 검수 결과를 편집기로 불러왔습니다.');
+    });
+  }
+
+  /* ── 초기화 + 주소 파라미터 딥링크 ─────────────────────────
+     ?pack=hospital|cosmetic|supplement  → 해당 업종 팩 선택
+     ?sample=skin|dental|cosmetic         → 샘플 로드·즉시 검수
+     sessionStorage.adcheck_prefill      → 랜딩 페이지 '빠른 검사'에서 넘긴 문구(로컬에만 저장) */
+  function initFromQuery() {
+    var q = '';
+    try { q = window.location.search || ''; } catch (e) {}
+    var params = {};
+    q.replace(/^\?/, '').split('&').forEach(function (kv) {
+      if (!kv) return;
+      var p = kv.split('=');
+      try { params[decodeURIComponent(p[0])] = decodeURIComponent((p[1] || '').replace(/\+/g, ' ')); } catch (e) {}
+    });
+    if (params.sample && SAMPLES[params.sample]) { loadSample(params.sample); return; }
+    if (params.pack && PACKS[params.pack]) { setPack(params.pack); }
+    var prefill = '';
+    try { prefill = sessionStorage.getItem('adcheck_prefill') || ''; sessionStorage.removeItem('adcheck_prefill'); } catch (e) {}
+    if (prefill && prefill.trim()) {
+      editor.value = prefill.slice(0, 20000);
+      state.baselineText = editor.value;
+      rescan();
+      showToast('붙여넣은 문구를 바로 검수했습니다.');
+    }
+    if (window.location.hash === '#editor') {
+      setTimeout(function () {
+        try { var el = document.getElementById('editor'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } } catch (e) {}
+      }, 120);
+    }
+  }
+
+  bindBatch();
+  renderPackTabs();
+  render();
+  initFromQuery();
+
+  // 테스트/검증용 메타 (읽기 전용 정보)
+  window.__ADCHECK_META__ = {
+    version: VER,
+    totalRuleDefs: RULES.length,
+    packRuleCounts: (function () { var o = {}; PACK_ORDER.forEach(function (p) { o[p] = packRuleCount(p); }); return o; })(),
+    packOrder: PACK_ORDER.slice(),
+    idsUnique: (function () { var seen = {}, dup = 0; RULES.forEach(function (r) { if (seen[r.id]) dup++; seen[r.id] = 1; }); return dup === 0; })(),
+    sevCounts: (function () { var c = { fatal: 0, warn: 0, info: 0 }; RULES.forEach(function (r) { c[r.sev] = (c[r.sev] || 0) + 1; }); return c; })(),
+    engine: ENGINE ? ENGINE.version : null,
+    api: { scanText: scanText, state: state, computeScore: computeScore, loadSample: loadSample, setPack: setPack, copyEditorText: copyEditorText, runBatch: runBatch, batchState: batchState, toneVariant: toneVariant, extractReviewMarks: extractReviewMarks }
+  };
+})();
+
+
+
