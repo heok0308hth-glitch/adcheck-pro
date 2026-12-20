@@ -37,10 +37,15 @@
       label: '치과 이벤트 배너',
       text: '[OO치과 12월 임플란트 이벤트]\n국내 최고 수준의 임플란트, 이번 달 1+1으로 만나보세요!\n선착순 20명 한정, 오늘만 40% 할인!\n실력 없는 타 치과에서 재수술 받지 마세요.\n우리 치과는 식약처 인증 최첨단 장비와 수술 장면 영상까지 공개합니다.\n원장님이 직접 상담해 드리고, TV에도 출연한 명의가 시술합니다.\n임플란트 후기 100% 만족, 부작용은 전혀 없습니다.\n이벤트 기간 중 무료 상담과 리뷰 작성 시 상품권 증정!\n(심의필 제2026-호)'
     },
+    supplement: {
+      pack: 'supplement',
+      label: '건강기능식품 스마트스토어 상세페이지',
+      text: '[당뇨·혈당·혈압 관리 홍삼 스틱 30포]\n한 달 만에 -10kg! 다이어트 끝판왕 유산균\n혈당이 싹 내려가고, 약 대신 먹는 영양제로 소문났습니다.\n100% 효과 보장, 부작용 없음!\n기적의 만능 특효약처럼 몸이 가벼워지고, 60대 아버지도 산에 잘 오르십니다.\n면역 기능과 혈당 조절에 도움을 줄 수 있습니다.\n오늘만 선착순 1+1, 재고 소진 시까지!\n실제 구매 후기: “복용 한 달 만에 혈압 수치가 정상으로 돌아왔어요.”'
+    },
     cosmetic: {
       pack: 'cosmetic',
-      label: '화장품 상세페이지',
-      text: '[여드름 흉터 7일 완치 크림]\n기적의 재생 크림 하나로 여드름 치료 끝!\n100% 천연 유기농 성분으로 피부 재생을 촉진하고,\n임상 완료된 특허 성분이 진피층까지 깊숙이 흡수됩니다.\n피부과 전문의도 추천한 저자극 포뮬러, 부작용 전혀 없이 매일 사용하세요.\n4주 사용 후 피부 나이 10살 어려진 실제 사용자 후기 다수!\n오늘만 선착순 1+1, 최고의 1위 판매 제품을 지금 만나보세요.'
+      label: '화장품 인스타·숏폼 자막',
+      text: '[여드름 흉터 7일 완치 크림] — 15초 릴스 자막\n0:00 기적의 재생 크림 하나로 여드름 치료 끝!\n0:04 100% 천연 유기농 성분으로 피부 재생을 촉진하고,\n0:08 피부과 전문의도 추천한 저자극 포뮬러, 부작용 전혀 없이 매일 사용하세요.\n0:12 4주 사용 후 피부 나이 10살 어려진 실제 사용자 후기 다수!\n오늘만 선착순 1+1, 최고의 1위 판매 제품을 지금 만나보세요.\n#여드름치료 #7일완치 #100프로완치 #부작용없음 #1위크림'
     }
   };
 
@@ -364,11 +369,11 @@
     return Math.max(0, Math.min(100, score));
   }
   function gradeOf(score, activeCount) {
-    if (activeCount === 0) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#1d4d3d', sub: '탐지된 위험 표현이 없습니다. 매체 심의와 최종 검토는 별도로 진행하세요.' };
-    if (score < 10) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#1d4d3d', sub: '경미한 권장 수정 항목만 있습니다.' };
-    if (score < 30) return { key: 'caution', label: '주의', cls: 'g-caution', color: '#1f5f9e', sub: '수정을 권장하는 표현이 있습니다.' };
-    if (score < 60) return { key: 'danger', label: '위험', cls: 'g-danger', color: '#c98a1a', sub: '게시 전 수정이 필요한 위반 소지 표현이 있습니다.' };
-    return { key: 'critical', label: '매우 위험', cls: 'g-critical', color: '#b83023', sub: '즉시 수정이 필요한 치명적 표현이 다수 있습니다.' };
+    if (activeCount === 0) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#059669', sub: '탐지된 위험 표현이 없습니다. 매체 심의와 최종 검토는 별도로 진행하세요.' };
+    if (score < 10) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#059669', sub: '경미한 권장 수정 항목만 있습니다.' };
+    if (score < 30) return { key: 'caution', label: '주의', cls: 'g-caution', color: '#1d4ed8', sub: '수정을 권장하는 표현이 있습니다.' };
+    if (score < 60) return { key: 'danger', label: '위험', cls: 'g-danger', color: '#b45309', sub: '게시 전 수정이 필요한 위반 소지 표현이 있습니다.' };
+    return { key: 'critical', label: '매우 위험', cls: 'g-critical', color: '#dc2626', sub: '즉시 수정이 필요한 치명적 표현이 다수 있습니다.' };
   }
 
   /* ── 수정 적용 ──────────────────────────── */
@@ -599,6 +604,9 @@
     if (!f.isMissing) {
       html += '<button type="button" class="text-btn custom-toggle" data-key="' + escapeHtml(f.key) + '">직접 수정</button>';
     }
+    if (!f.isMissing && f.match && normKey(f.match).length >= 2) {
+      html += '<button type="button" class="text-btn except-btn" data-key="' + escapeHtml(f.key) + '" title="허용어(화이트리스트)에 등록해 이 표현은 지적에서 제외합니다">이 표현은 예외(심의필 보유)</button>';
+    }
     if (f.suggestions && f.suggestions.length) {
       html += '<button type="button" class="text-btn copy-suggest-btn" data-key="' + escapeHtml(f.key) + '">감성형 대체안 복사</button>';
     }
@@ -733,11 +741,39 @@
     sum.textContent = '삭제 ' + del + '개 · 추가 ' + ins + '개 토큰' + (state.applied.length ? ' · 적용 수정 ' + state.applied.length + '건' : '');
   }
 
+  /* ── 실시간 요약 바 (글자수 · 문장수 · 줄수 · 위험도) ── */
+  function countSentences(text) {
+    var flat = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!flat) return 0;
+    var parts = flat.split(/[.!?。！？]+/).filter(function (s) { return s.trim().length > 0; });
+    return parts.length;
+  }
+  function updateStatCounts() {
+    var text = editor.value;
+    var sc = $('sentenceCount'), lc = $('lineCount');
+    if (sc) sc.textContent = String(countSentences(text));
+    if (lc) lc.textContent = String(text.trim() ? text.split(/\r?\n/).filter(function (l) { return l.trim(); }).length : 0);
+  }
+  function renderLiveRisk() {
+    var el = $('liveRisk');
+    if (!el) return;
+    var text = editor.value;
+    if (!text.trim()) { el.className = 'stat-pill risk-zero'; el.innerHTML = '위험도 <b>대기</b>'; return; }
+    if (!state.scanned) { el.className = 'stat-pill risk-low'; el.innerHTML = '위험도 <b>검수 중…</b>'; return; }
+    var active = activeAll();
+    var score = computeScore(active);
+    var cls = active.length === 0 ? 'risk-zero' : (score < 10 ? 'risk-zero' : (score < 30 ? 'risk-low' : (score < 60 ? 'risk-mid' : 'risk-high')));
+    el.className = 'stat-pill ' + cls;
+    el.innerHTML = '위험도 <b>' + score + '</b> · ' + (active.length ? ('지적 <b>' + active.length + '</b>') : '지적 0');
+  }
+
   /* ── 렌더 진입점 ────────────────────────── */
   function render() {
     $('charCount').textContent = editor.value.length.toLocaleString('ko-KR') + '자';
+    updateStatCounts();
     $('btnUndo').disabled = state.undoStack.length === 0;
     renderScore();
+    renderLiveRisk();
     renderHighlight();
     renderFindings();
     renderDiff();
@@ -1039,7 +1075,16 @@
     });
   }
 
-  /* ── 리포트 ─────────────────────────────── */
+  /* ── 리포트 (공식 제출·결재용 A4 리포트) ───────────────── */
+  function fnv1aHex(s) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0; }
+    return ('00000000' + h.toString(16).toUpperCase()).slice(-8);
+  }
+  function reportSerial(text, pack) {
+    var d = nowLabel().slice(0, 10).replace(/-/g, '');
+    return 'AC-' + d + '-' + fnv1aHex(String(pack) + '|' + String(text || '')).slice(0, 6);
+  }
   function buildReportHTML() {
     var text = editor.value;
     var active = activeAll();
@@ -1074,9 +1119,11 @@
     var media = ($('mediaName').value || '').trim();
     var counts = { fatal: 0, warn: 0, info: 0, ai: 0 };
     active.forEach(function (f) { if (f.source === 'ai') counts.ai++; counts[f.sev]++; });
+    var serial = reportSerial(text, state.pack);
     var html = '';
     html += '<div class="report">';
-    html += '<h1>광고 문구 자체 점검 리포트</h1>';
+    html += '<div class="r-head"><div class="r-brand"><div class="r-brand-mark"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.9 8.2-7 10-4.1-1.8-7-5.4-7-10V6l7-3z"/><path d="M8.6 12.2l2.2 2.2 4.6-4.6"/></svg></div><div><div class="r-brand-name">ADCHECK PRO · 광고 문구 사전검수</div><h1>광고 문구 자체점검 리포트</h1></div></div>';
+    html += '<div class="r-id">발급번호<b>' + escapeHtml(serial) + '</b>' + escapeHtml(nowLabel()) + '</div></div>';
     html += '<div class="report-sub">' + escapeHtml(PACKS[state.pack].label) + ' 업종 팩 · ' + escapeHtml(VER.date) + ' 법령 기준 · AdCheck 로컬 룰 엔진' + (state.aiFindings.length ? ' + BYOK AI 문맥 검수' : '') + '</div>';
     html += '<div class="r-meta">';
     html += '<div><span>점검 일시</span><b>' + escapeHtml(nowLabel()) + '</b></div>';
@@ -1086,18 +1133,19 @@
     html += '<div><span>채널</span><b>' + (hasOwn(CHANNEL_LABEL, currentChannel()) ? escapeHtml(CHANNEL_LABEL[currentChannel()]) : '—') + '</b></div>';
     html += '<div><span>심의필 번호</span><b>' + (($('reviewNo') && $('reviewNo').value.trim()) ? escapeHtml($('reviewNo').value.trim()) : '—') + '</b></div>';
     html += '</div>';
-    html += '<div class="r-score"><div><div class="r-score-num">' + score + '</div><div class="r-score-label">위험도 / 100</div></div>';
-    html += '<div><div class="r-grade" style="color:' + g.color + '">' + g.label + '</div>';
-    html += '<div style="font-size:11px;color:#444">치명 ' + counts.fatal + ' · 주의 ' + counts.warn + ' · 권장수정 ' + counts.info + (counts.ai ? ' · AI 문맥 ' + counts.ai : '') + ' · 총 ' + active.length + '건</div></div>';
-    html += '<div style="font-size:10.5px;color:#555;margin-left:auto;max-width:46%">' + escapeHtml(g.sub) + '</div></div>';
+    html += '<div class="r-score"><div><div class="r-score-num" style="color:' + g.color + '">' + score + '</div><div class="r-score-label">위험도 / 100</div></div>';
+    html += '<div style="flex:1;min-width:0"><div class="r-grade" style="color:' + g.color + '">' + g.label + '</div>';
+    html += '<div class="r-summary"><div><b>' + counts.fatal + '</b><span>치명</span></div><div><b>' + counts.warn + '</b><span>주의</span></div><div><b>' + counts.info + '</b><span>권장수정</span></div><div><b>' + active.length + '</b><span>총 지적</span></div></div></div>';
+    html += '<div style="font-size:10.5px;color:#475569;margin-left:auto;max-width:38%">' + escapeHtml(g.sub) + (counts.ai ? (' · AI 문맥 ' + counts.ai + '건') : '') + '</div></div>';
     html += '<h2>지적사항 상세 (' + active.length + '건)</h2>';
     html += '<table><thead><tr><th style="width:26px">No</th><th style="width:52px">등급</th><th style="width:19%">지적 표현</th><th style="width:24%">근거 법령</th><th>수정 가이드</th><th style="width:70px">유형</th></tr></thead><tbody>' + rows + '</tbody></table>';
     html += aiHtml;
     html += appliedHtml;
     html += '<h2>검수 기준 문구 (현재 본문)</h2>';
-    html += '<div style="border:1px solid #d5d5d5;border-radius:6px;padding:8px 10px;white-space:pre-wrap;font-size:10.5px;max-height:150px;overflow:hidden">' + (text.trim() ? escapeHtml(text) : '(본문 없음)') + '</div>';
+    html += '<div class="r-text">' + (text.trim() ? escapeHtml(text) : '(본문 없음)') + '</div>';
+    html += '<div class="r-sign"><div><b>검수 담당</b>자체 점검 · 자동 진단 기기록</div><div><b>결재 · 확인</b>기관명 / 담당자 서명</div></div>';
     html += '<div class="r-disclaimer"><b>면책 고지 · 반드시 확인하세요</b>이 리포트는 게시 전 위험 요소를 미리 확인하기 위한 <b>사전 참고용 자동 진단 결과</b>이며, 「변호사법」상 법률 자문이나 의료법 제57조에 따른 의료광고 자율심의기구의 사전심의를 대체하지 않습니다. 규칙 기반 탐지는 문맥을 완전히 반영하지 못하므로 과탐(오탐)과 미탐이 모두 있을 수 있습니다. 검수 결과는 적법성·심의 통과를 보증하지 않으며, 광고 게재 여부의 최종 판단과 그에 따른 행정처분·분쟁 등 모든 책임은 게시자에게 있습니다. 의료광고는 심의 대상 매체인 경우 사전심의를 받고 심의필 번호를 표시해야 합니다. 제재 수준: ' + escapeHtml(PACKS[state.pack].sanction) + '</div>';
-    html += '<div class="r-foot"><span>AdCheck — 브라우저 로컬 검수 · 정적 사이트 (입력 문구 서버 전송 없음)</span><span>법령 기준일 ' + escapeHtml(VER.date) + ' · ' + escapeHtml(VER[state.pack] || '') + '</span></div>';
+    html += '<div class="r-foot"><span>AdCheck — 브라우저 로컬 검수 · 정적 사이트 (입력 문구 서버 전송 없음) · 발급번호 ' + escapeHtml(serial) + '</span><span>법령 기준일 ' + escapeHtml(VER.date) + ' · ' + escapeHtml(VER[state.pack] || '') + '</span></div>';
     html += '</div>';
     return html;
   }
@@ -1116,6 +1164,7 @@
   var debounceTimer = null;
   editor.addEventListener('input', function () {
     $('charCount').textContent = editor.value.length.toLocaleString('ko-KR') + '자';
+    updateStatCounts();
     if (!editor.value.trim()) {
       state.findings = []; state.scanned = false; state.selectedKey = null;
       render();
@@ -1173,7 +1222,56 @@
   $('samples').addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('.sample-btn') : null;
     if (!btn) return;
-    loadSample(btn.getAttribute('data-sample'));
+    var key = btn.getAttribute('data-sample');
+    if (key === 'agency') {
+      /* 대행사 샘플: 멀티라인 원고 8줄을 일괄 검수에 넣고 바로 실행 */
+      if (state.pack !== 'hospital') { state.pack = 'hospital'; renderPackTabs(); updateChecklistVisibility(); }
+      var bi = $('batchInput');
+      if (bi) bi.value = BATCH_SAMPLE;
+      runBatch();
+      try { var bEl = $('batch'); if (bEl) bEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e2) {}
+      showToast('대행사용 멀티라인 샘플 8줄을 일괄 검수했습니다.');
+      return;
+    }
+    loadSample(key);
+  });
+
+  /* ── 카톡·슬랙 보고용 5줄 요약 복사 ── */
+  function buildShareSummary() {
+    var text = editor.value;
+    if (!text.trim()) return '';
+    var active = activeAll();
+    var score = computeScore(active);
+    var g = gradeOf(score, active.length);
+    var cnt = { fatal: 0, warn: 0, info: 0 };
+    active.forEach(function (f) { if (cnt[f.sev] !== undefined) cnt[f.sev]++; });
+    var client = (($('clientName') || {}).value || '').trim();
+    var packLabel = (PACKS[state.pack] && PACKS[state.pack].label) || state.pack;
+    var worst = null; var sortedPen = active.slice().sort(function (a, b) { return SEV[a.sev].rank - SEV[b.sev].rank; });
+    for (var i = 0; i < sortedPen.length; i++) { if (sortedPen[i].penaltyShort || sortedPen[i].penalty) { worst = sortedPen[i]; break; } }
+    var fixes = active.slice().sort(function (a, b) { return SEV[a.sev].rank - SEV[b.sev].rank || (a.start || 0) - (b.start || 0); })
+      .filter(function (f) { return f.suggestions && f.suggestions.length; }).slice(0, 3)
+      .map(function (f) { return '“' + String(f.match || f.title).slice(0, 22) + '” → “' + String(f.suggestions[0]).slice(0, 34) + '”'; });
+    return [
+      '[AdCheck Pro 광고 문구 검수 요약]',
+      '• 업종: ' + packLabel + (client ? (' · 기관: ' + client) : '') + ' · ' + nowLabel().slice(0, 16),
+      '• 위험도 ' + score + '/100 (' + g.label + ') · 지적 ' + active.length + '건 (치명 ' + cnt.fatal + ' · 주의 ' + cnt.warn + ' · 권장 ' + cnt.info + ')',
+      '• 최대 제재 리스크: ' + (worst ? (worst.penaltyShort || worst.penalty || '') : '없음'),
+      '• 핵심 수정안: ' + (fixes.length ? fixes.join(' / ') : '안전 대체안 없음 — 직접 수정 필요')
+    ].join('\n');
+  }
+  if ($('btnShareSummary')) $('btnShareSummary').addEventListener('click', function () {
+    if (!editor.value.trim()) { showToast('먼저 검수할 문구를 입력하세요.'); return; }
+    if (!state.scanned) rescan();
+    copyText(buildShareSummary(), '보고용 5줄 요약을 클립보드에 복사했습니다.');
+  });
+
+  /* ── 모바일 하단 액션 바: 메인 버튼을 대신 클릭 ── */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-mirror]'), function (mb) {
+    mb.addEventListener('click', function () {
+      var target = $(mb.getAttribute('data-mirror'));
+      if (target) target.click();
+    });
   });
   $('customWords').addEventListener('input', function () {
     if (editor.value.trim()) { clearTimeout(debounceTimer); debounceTimer = setTimeout(function () { rescan(); }, 200); }
@@ -1211,6 +1309,21 @@
       e.stopPropagation();
       var fcs = findFinding(copySug.getAttribute('data-key'));
       if (fcs && fcs.suggestions && fcs.suggestions.length) copyText(toneVariant(fcs.suggestions[0], state.pack), '감성형 대체안을 클립보드에 복사했습니다.');
+      return;
+    }
+    var exceptBtn = t.closest ? t.closest('.except-btn') : null;
+    if (exceptBtn) {
+      e.stopPropagation();
+      var ek = exceptBtn.getAttribute('data-key');
+      var fe = findFinding(ek);
+      if (!fe || !STORE) return;
+      var term = String(fe.match || '').trim().slice(0, 60);
+      if (normKey(term).length < 2) { showToast('2글자 이상인 표현만 예외로 등록할 수 있습니다.'); return; }
+      var already = STORE.list('terms').filter(function (x) { return x.kind === 'allow' && x.pack === state.pack && normKey(x.term) === normKey(term); })[0];
+      if (already) { showToast('이미 허용어로 등록된 표현입니다.'); return; }
+      STORE.upsert('terms', { kind: 'allow', term: term, pack: state.pack, note: '심의필 보유' });
+      showToast('허용어로 등록했습니다: “' + term + '” — 재검수에서 제외됩니다.');
+      if (editor.value.trim()) rescan();
       return;
     }
     var dismissBtn = t.closest ? t.closest('.dismiss-btn') : null;
@@ -1485,6 +1598,26 @@
     $('printArea').innerHTML = h;
     window.print();
   }
+  /* 파일을 읽어 일괄 검수에 넣는다 — .csv 는 CSV 파서, .txt 는 줄 단위(이름,문구 자동 인식) */
+  function loadBatchFile(file) {
+    var bi = $('batchInput');
+    if (!file || !bi) return;
+    if (file.size > 5 * 1024 * 1024) { showToast('파일이 너무 큽니다. (최대 5MB)'); return; }
+    var isTxt = /\.txt$/i.test(file.name || '');
+    var reader = new FileReader();
+    reader.onload = function () {
+      var buf = reader.result, txt = '';
+      try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+      catch (e1) { try { txt = new TextDecoder('euc-kr').decode(buf); } catch (e2) { txt = new TextDecoder('utf-8').decode(buf); } }
+      var items = isTxt ? batchParse(txt) : csvToBatchItems(txt);
+      if (!items.length) items = batchParse(txt);
+      if (!items.length) { showToast('파일에서 검수할 문구를 찾지 못했습니다. (한 줄에 하나, 또는 이름,문구 형식)'); return; }
+      bi.value = items.map(function (it) { return it.name + ',' + it.text; }).join('\n');
+      runBatch(items);
+      showToast((isTxt ? 'TXT ' : 'CSV ') + items.length + '건을 불러와 일괄 검수했습니다.');
+    };
+    reader.readAsArrayBuffer(file);
+  }
   function bindBatch() {
     var bi = $('batchInput');
     if (!bi) return;
@@ -1494,22 +1627,23 @@
     if ($('btnBatchSample')) $('btnBatchSample').addEventListener('click', function () { bi.value = BATCH_SAMPLE; runBatch(); });
     if ($('batchFile')) $('batchFile').addEventListener('change', function () {
       var file = this.files && this.files[0]; if (!file) return;
-      if (file.size > 5 * 1024 * 1024) { showToast('CSV 파일이 너무 큽니다. (최대 5MB)'); this.value = ''; return; }
-      var input = this;
-      var reader = new FileReader();
-      reader.onload = function () {
-        var buf = reader.result, txt = '';
-        try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
-        catch (e1) { try { txt = new TextDecoder('euc-kr').decode(buf); } catch (e2) { txt = new TextDecoder('utf-8').decode(buf); } }
-        var items = csvToBatchItems(txt);
-        if (!items.length) { showToast('CSV에서 검수할 문구를 찾지 못했습니다. (예: 이름,문구 형식)'); return; }
-        bi.value = items.map(function (it) { return it.name + ',' + it.text; }).join('\n');
-        runBatch(items);
-        showToast('CSV ' + items.length + '건을 불러와 일괄 검수했습니다.');
-      };
-      reader.readAsArrayBuffer(file);
-      input.value = '';
+      loadBatchFile(file);
+      this.value = '';
     });
+    /* 드래그 & 드롭: .csv · .txt 파일을 일괄 검수 상자로 끌어다 놓기 */
+    var dz = $('batchDrop') || $('batchInput');
+    if (dz) {
+      var hasFiles = function (e) { try { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; } catch (err) { return false; } };
+      dz.addEventListener('dragenter', function (e) { if (!hasFiles(e)) return; e.preventDefault(); dz.classList.add('dragover'); });
+      dz.addEventListener('dragover', function (e) { if (!hasFiles(e)) return; e.preventDefault(); try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {} dz.classList.add('dragover'); });
+      dz.addEventListener('dragleave', function (e) { if (e.target === dz || !dz.contains(e.relatedTarget)) dz.classList.remove('dragover'); });
+      dz.addEventListener('drop', function (e) {
+        if (!hasFiles(e)) return;
+        e.preventDefault(); dz.classList.remove('dragover');
+        var f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) loadBatchFile(f);
+      });
+    }
     var bf = $('batchFilters');
     if (bf) bf.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.filter-btn') : null; if (!b) return;
