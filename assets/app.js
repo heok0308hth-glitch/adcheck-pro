@@ -369,11 +369,11 @@
     return Math.max(0, Math.min(100, score));
   }
   function gradeOf(score, activeCount) {
-    if (activeCount === 0) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#059669', sub: '탐지된 위험 표현이 없습니다. 매체 심의와 최종 검토는 별도로 진행하세요.' };
-    if (score < 10) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#059669', sub: '경미한 권장 수정 항목만 있습니다.' };
-    if (score < 30) return { key: 'caution', label: '주의', cls: 'g-caution', color: '#1d4ed8', sub: '수정을 권장하는 표현이 있습니다.' };
-    if (score < 60) return { key: 'danger', label: '위험', cls: 'g-danger', color: '#b45309', sub: '게시 전 수정이 필요한 위반 소지 표현이 있습니다.' };
-    return { key: 'critical', label: '매우 위험', cls: 'g-critical', color: '#dc2626', sub: '즉시 수정이 필요한 치명적 표현이 다수 있습니다.' };
+    if (activeCount === 0) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#10b981', sub: '탐지된 위험 표현이 없습니다. 매체 심의와 최종 검토는 별도로 진행하세요.' };
+    if (score < 10) return { key: 'safe', label: '양호', cls: 'g-safe', color: '#10b981', sub: '경미한 권장 수정 항목만 있습니다.' };
+    if (score < 30) return { key: 'caution', label: '주의', cls: 'g-caution', color: '#38bdf8', sub: '수정을 권장하는 표현이 있습니다.' };
+    if (score < 60) return { key: 'danger', label: '위험', cls: 'g-danger', color: '#fb923c', sub: '게시 전 수정이 필요한 위반 소지 표현이 있습니다.' };
+    return { key: 'critical', label: '매우 위험', cls: 'g-critical', color: '#f43f5e', sub: '즉시 수정이 필요한 치명적 표현이 다수 있습니다.' };
   }
 
   /* ── 수정 적용 ──────────────────────────── */
