@@ -66,7 +66,28 @@
     scanTimeMs: 0,
     scanned: false,
     lastScanAt: null,
-    allowSuppressed: 0
+    allowSuppressed: 0,
+    showAllFindings: false,
+    togglePair: null,
+    toggleView: 'after',
+    mediaPreset: ''
+  };
+
+  /* ── 매체별 권장 길이 (글자수 기준) · 업종 자동 감지 힌트 ─────────────── */
+  var MEDIA_LIMITS = {
+    banner: { label: '배너 카피', max: 20 },
+    shorts: { label: '인스타·쇼츠 자막', max: 40 },
+    blogtitle: { label: '네이버 블로그 제목', max: 40 },
+    storename: { label: '스마트스토어 상품명', max: 50 },
+    yttitle: { label: '유튜브 제목', max: 100 }
+  };
+  var MAX_FINDING_CARDS = 40;
+  var MAX_HL_MARKS = 180;
+  /* 업종 자동 감지용 신호 어휘 — 그 업종 글에만 특징적으로 반복되는 말만 넣는다(일반어 '피부' 등은 제외). */
+  var PACK_HINTS = {
+    hospital: ['병원', '의원', '원장', '진료', '수술', '시술', '임플란트', '피부과', '성형', '치과', '한의원', '환자', '내원', '처방', '의료진', '보톡스', '필러', '리프팅', '레이저', '제모', '충치', '교정', '수술비', '진료비', '비급여'],
+    cosmetic: ['화장품', '크림', '세럼', '앰플', '토너', '로션', '에센스', '쿠션', '립스틱', '클렌징', '선크림', '썬크림', '자외선', '미백', '주름개선', '탄력', '보습', '각질', '모공', '여드름', '피부결', '색조', '아이섀도', '마스카라', '샴푸', '트리트먼트', '저자극', '포뮬러', '더마', '화이트닝'],
+    supplement: ['건강기능식품', '유산균', '홍삼', '비타민', '영양제', '프로바이오틱스', '오메가3', '루테인', '마그네슘', '아연', '콜라겐', '단백질', '보충제', '섭취', '스틱', '정제', '캡슐', '식약처', '기능성', '혈당', '혈압', '당뇨', '면역', '장건강', '간건강', '눈건강', '체지방', '다이어트', '유산균수']
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -207,7 +228,8 @@
           if (++cg > 100) break;
           if (cm[0].length === 0) { cre.lastIndex++; continue; }
           var s0 = cm.index, e0 = s0 + cm[0].length, clash = false;
-          for (var k = 0; k < out.length; k++) if (out[k].start >= 0 && s0 < out[k].end && out[k].start < e0) { clash = true; break; }
+          /* 문서 누락형(missing) 규칙은 실제 문구 구간이 아니라 문장 앵커일 뿐이므로 커스텀 금칙어를 가리지 않는다 */
+          for (var k = 0; k < out.length; k++) if (!out[k].isMissing && out[k].start >= 0 && s0 < out[k].end && out[k].start < e0) { clash = true; break; }
           if (clash) continue;
           out.push(makeFinding({
             id: 'CUSTOM-' + (ci + 1), cat: '커스텀 금칙어', sev: 'warn',
@@ -381,14 +403,11 @@
     state.undoStack.push({ text: editor.value, applied: state.applied.slice() });
     if (state.undoStack.length > 40) state.undoStack.shift();
   }
+  /* 입력값 교체 — 직접 대입(즉시·동기). 이전에는 focus+select+execCommand 로 넣어
+     포커스 이동·스크롤 점프와 input 이벤트로 인한 중복 debounce 재검수가 있었다. */
   function setEditorValue(v) {
     if (editor.value === v) return;
-    var ok = false;
-    try {
-      editor.focus(); editor.select();
-      ok = document.execCommand && document.execCommand('insertText', false, v);
-    } catch (e) { ok = false; }
-    if (!ok || editor.value !== v) editor.value = v;
+    editor.value = v;
   }
 
   function applyReplacement(finding, replacement, idx) {
@@ -422,6 +441,8 @@
     var dp = $('diffPanel');
     if (dp && !dp.classList.contains('open')) dp.classList.add('open');
     setEditorValue(newText);
+    state.showAllFindings = false;
+    state.togglePair = { before: state.baselineText || text, after: newText }; state.toggleView = 'after';
     rescan();          /* AI 결과는 지우지 않고 rescan 안에서 위치만 다시 찾는다 */
     showToast(kept.added ? '안전 문구를 적용했습니다. 내용이 바뀌어 기존 심의필 번호는 지웠습니다. 재심의 후 새 번호를 넣으세요.' : ('안전 문구를 적용했습니다' + (idx > 0 ? ' (' + (idx + 1) + '번째 제안)' : '')));
   }
@@ -439,6 +460,8 @@
     var outText = keptAll.added ? keptAll.text : res.text;
     state.applied.push({ before: '(일괄 치환 ' + res.applied + '건)', after: '문장 단위 교체 · 원문 ' + text.length + '자 → ' + outText.length + '자' + (keptAll.added ? ' · 기존 심의필 번호 무효 처리' : '') });
     setEditorValue(outText);
+    state.showAllFindings = false;
+    state.togglePair = { before: state.baselineText || text, after: outText }; state.toggleView = 'after';
     rescan();
     showToast(res.applied + '건을 고쳤습니다.' + (keptAll.added ? ' 기존 심의필 번호는 지웠습니다. 재심의 후 새 번호를 넣으세요.' : ' 문장이 통째로 바뀐 곳은 의미가 맞는지 꼭 다시 읽어 주세요.'));
   }
@@ -448,8 +471,26 @@
     var prev = state.undoStack.pop();
     setEditorValue(prev.text);
     state.applied = prev.applied || [];
+    state.togglePair = null; state.toggleView = 'after'; state.showAllFindings = false;
     rescan();
     showToast('이전 상태로 되돌렸습니다.');
+  }
+
+  /* 치환 전(원문) ↔ 치환 후(결과) 원클릭 토글 */
+  function toggleBeforeAfter() {
+    var p = state.togglePair;
+    if (!p) return;
+    if (state.toggleView === 'after') {
+      state.toggleView = 'before';
+      setEditorValue(p.before);
+      rescan();
+      showToast('치환 전 원문을 보여 드립니다. 다시 누르면 치환 후 결과로 돌아갑니다.');
+    } else {
+      state.toggleView = 'after';
+      setEditorValue(p.after);
+      rescan();
+      showToast('치환 후 결과를 보여 드립니다.');
+    }
   }
 
   /* 현재 문구를 클립보드로 복사 */
@@ -561,7 +602,8 @@
       if (f.start >= pos) { usable.push(f); pos = f.end; }
     }
     var html = '', cursor = 0;
-    for (var j = 0; j < usable.length; j++) {
+    var markCount = Math.min(usable.length, MAX_HL_MARKS);
+    for (var j = 0; j < markCount; j++) {
       var u = usable[j];
       if (u.start > cursor) html += escapeHtml(text.slice(cursor, u.start));
       var sevCls = u.source === 'ai' ? 'ai' : u.sev;
@@ -569,6 +611,7 @@
       cursor = u.end;
     }
     if (cursor < text.length) html += escapeHtml(text.slice(cursor));
+    if (usable.length > markCount) html += '<span class="hint"> … 지적 ' + (usable.length - markCount) + '건은 강조를 생략했습니다. 카드 목록에서 확인하세요.</span>';
     box.innerHTML = html;
   }
 
@@ -642,14 +685,17 @@
       $('findingCount').textContent = '';
     } else if (!filtered.length) {
       var msg = localActive.length ? '선택한 등급의 지적사항이 없습니다.' : '로컬 규칙에서 탐지된 위험 표현이 없습니다.';
-      list.innerHTML = '<div class="clean-state"><b>표시할 지적사항이 없습니다</b>' + msg + '</div>';
+      list.innerHTML = '<div class="clean-state"><b>표시할 지적사항이 없습니다</b>' + msg + '</div>' +
+        (dismissedCount > 0 ? '<button type="button" class="btn btn-sm" id="btnRestore" style="align-self:flex-start;margin-top:10px">무시한 항목 ' + dismissedCount + '건 복원</button>' : '');
       $('findingCount').textContent = '· 로컬 ' + localActive.length + '건';
     } else {
+      var shown = state.showAllFindings ? filtered : filtered.slice(0, MAX_FINDING_CARDS);
       var h = '';
-      for (var i = 0; i < filtered.length; i++) h += findingCardHtml(filtered[i], false);
-      if (dismissedCount > 0) h += '<button type="button" class="btn btn-sm" id="btnRestore" style="align-self:flex-start">무시한 항목 ' + dismissedCount + '건 복원</button>';
+      for (var i = 0; i < shown.length; i++) h += findingCardHtml(shown[i], false);
+      if (shown.length < filtered.length) h += '<button type="button" class="btn btn-sm" id="btnMoreFindings" style="align-self:flex-start;margin-top:10px">남은 지적 ' + (filtered.length - shown.length) + '건 더 보기</button>';
+      if (dismissedCount > 0) h += '<button type="button" class="btn btn-sm" id="btnRestore" style="align-self:flex-start;margin-top:10px">무시한 항목 ' + dismissedCount + '건 복원</button>';
       list.innerHTML = h;
-      $('findingCount').textContent = '· 로컬 ' + filtered.length + '건';
+      $('findingCount').textContent = '· 로컬 ' + filtered.length + '건' + (shown.length < filtered.length ? ' (상위 ' + shown.length + '건 표시)' : '');
     }
 
     // AI 결과 영역
@@ -748,11 +794,28 @@
     var parts = flat.split(/[.!?。！？]+/).filter(function (s) { return s.trim().length > 0; });
     return parts.length;
   }
+  function utf8Bytes(s) {
+    s = String(s || '');
+    try { return new TextEncoder().encode(s).length; }
+    catch (e) { try { return unescape(encodeURIComponent(s)).length; } catch (e2) { return s.length; } }
+  }
+  function updateLenStatus() {
+    var el = $('lenStatus'); if (!el) return;
+    var lim = MEDIA_LIMITS[state.mediaPreset];
+    if (!lim) { el.textContent = ''; el.className = 'hint'; return; }
+    var n = editor.value.length;
+    if (!n) { el.textContent = lim.label + ' 권장 ' + lim.max + '자 이내'; el.className = 'hint'; return; }
+    var diff = n - lim.max;
+    if (diff > 0) { el.textContent = lim.label + ' 권장 ' + lim.max + '자 이내 · 현재 ' + n + '자 (' + diff + '자 초과)'; el.className = 'hint over'; }
+    else { el.textContent = lim.label + ' 권장 ' + lim.max + '자 이내 · 현재 ' + n + '자 (' + (lim.max - n) + '자 여유)'; el.className = 'hint ok'; }
+  }
   function updateStatCounts() {
     var text = editor.value;
-    var sc = $('sentenceCount'), lc = $('lineCount');
+    var sc = $('sentenceCount'), lc = $('lineCount'), bc = $('byteCount');
     if (sc) sc.textContent = String(countSentences(text));
     if (lc) lc.textContent = String(text.trim() ? text.split(/\r?\n/).filter(function (l) { return l.trim(); }).length : 0);
+    if (bc) bc.textContent = utf8Bytes(text).toLocaleString('ko-KR') + ' B';
+    updateLenStatus();
   }
   function renderLiveRisk() {
     var el = $('liveRisk');
@@ -772,16 +835,25 @@
     $('charCount').textContent = editor.value.length.toLocaleString('ko-KR') + '자';
     updateStatCounts();
     $('btnUndo').disabled = state.undoStack.length === 0;
+    var tb = $('btnToggleBefore');
+    if (tb) {
+      if (state.togglePair && state.togglePair.before !== state.togglePair.after) {
+        tb.hidden = false;
+        tb.textContent = state.toggleView === 'before' ? '치환 후 보기' : '치환 전 보기';
+      } else { tb.hidden = true; }
+    }
     renderScore();
     renderLiveRisk();
     renderHighlight();
     renderFindings();
     renderDiff();
+    updatePackSuggestion(editor.value);
   }
 
   function rescan(opts) {
     opts = opts || {};
     var text = editor.value;
+    state.showAllFindings = false;
     state.findings = text.trim() ? scanText(text, state.pack) : [];
     if (!opts.keepAI) {
       locateAiFindings(text);
@@ -806,7 +878,7 @@
       var on = cards[i].getAttribute('data-card-key') === key;
       cards[i].classList.toggle('active', on);
       if (on) {
-        try { cards[i].scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { cards[i].scrollIntoView(); }
+        try { cards[i].scrollIntoView({ block: 'center' }); } catch (e) { cards[i].scrollIntoView(); }
       }
     }
   }
@@ -827,6 +899,7 @@
     state.pack = pack;
     state.dismissed = {};
     state.selectedKey = null;
+    state.showAllFindings = false;
     state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
     clearAiResult();
     renderPackTabs();
@@ -843,6 +916,7 @@
     state.selectedKey = null;
     state.applied = [];
     state.undoStack = [];
+    state.togglePair = null; state.toggleView = 'after'; state.showAllFindings = false;
     state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
     clearAiResult();
     var dpp = $('diffPanel'); if (dpp) dpp.classList.remove('open');
@@ -860,6 +934,9 @@
     state.findings = []; state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
     state.dismissed = {}; state.selectedKey = null; state.baselineText = '';
     state.applied = []; state.undoStack = []; state.scanned = false; state.lastScanAt = null; state.allowSuppressed = 0;
+    state.reviewed = false; state.suppressed = null; state.truncated = null;
+    state.togglePair = null; state.toggleView = 'after'; state.showAllFindings = false;
+    state.filter = 'all'; setFilterButtons();
     $('customWords').value = '';
     $('clientName').value = ''; $('mediaName').value = '';
     if ($('channelName')) $('channelName').value = '';
@@ -873,8 +950,38 @@
   }
 
   function setFilterButtons() {
-    var btns = document.querySelectorAll('.filter-btn');
+    /* 지적 카드 필터(#filterTabs)만 대상 — 일괄 검수 필터(.batch-filters .filter-btn)와 같은 클래스를 쓰므로 범위를 좁힌다 */
+    var btns = document.querySelectorAll('#filterTabs .filter-btn');
     for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].getAttribute('data-filter') === state.filter);
+  }
+
+  /* ── 업종 자동 감지 제안: 현재 탭과 다른 업종 어휘가 뚜렷하게 많으면 1줄 배너로 전환 제안 ── */
+  function detectOtherPack(text) {
+    if (!text || text.length < 15) return null;
+    var scores = {};
+    Object.keys(PACK_HINTS).forEach(function (pk) {
+      var ks = PACK_HINTS[pk], seen = {}, n = 0;
+      for (var i = 0; i < ks.length; i++) { var k = ks[i]; if (!seen[k] && text.indexOf(k) >= 0) { seen[k] = 1; n++; } }
+      scores[pk] = n;
+    });
+    var best = null, bestScore = 0;
+    Object.keys(scores).forEach(function (pk) { if (pk !== state.pack && scores[pk] > bestScore) { best = pk; bestScore = scores[pk]; } });
+    if (!best || bestScore < 3) return null;
+    if (bestScore <= (scores[state.pack] || 0)) return null;
+    return { pack: best, score: bestScore };
+  }
+  function updatePackSuggestion(text) {
+    var box = $('packSuggest'); if (!box) return;
+    var hit = (state.scanned && text && text.trim()) ? detectOtherPack(text) : null;
+    if (!hit || !PACKS[hit.pack]) {
+      if (!box.hidden) { box.hidden = true; box.innerHTML = ''; box.removeAttribute('data-pack'); }
+      return;
+    }
+    var label = PACKS[hit.pack].label;
+    box.innerHTML = '<span><b>' + escapeHtml(label) + '</b> 문구로 보입니다</span>' +
+      '<button type="button" class="text-btn" data-switch-pack="' + escapeHtml(hit.pack) + '">' + escapeHtml(label) + ' 탭으로 전환 →</button>';
+    box.setAttribute('data-pack', hit.pack);
+    box.hidden = false;
   }
 
   /* ── BYOK (Gemini / OpenAI) ─────────────── */
@@ -1157,16 +1264,18 @@
     $('reportBody').innerHTML = html;
     $('printArea').innerHTML = html;
     $('reportOverlay').classList.add('open');
+    document.body.classList.add('modal-open');
   }
-  function closeReport() { $('reportOverlay').classList.remove('open'); }
+  function closeReport() { $('reportOverlay').classList.remove('open'); document.body.classList.remove('modal-open'); }
 
   /* ── 이벤트 연결 ────────────────────────── */
   var debounceTimer = null;
   editor.addEventListener('input', function () {
+    state.togglePair = null; state.toggleView = 'after';
     $('charCount').textContent = editor.value.length.toLocaleString('ko-KR') + '자';
     updateStatCounts();
     if (!editor.value.trim()) {
-      state.findings = []; state.scanned = false; state.selectedKey = null;
+      state.findings = []; state.scanned = false; state.selectedKey = null; state.showAllFindings = false;
       render();
       return;
     }
@@ -1177,6 +1286,9 @@
     }, 220);
   });
   editor.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+      if (state.undoStack.length) { e.preventDefault(); undo(); return; }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
       clearTimeout(debounceTimer);
@@ -1194,6 +1306,14 @@
   });
   $('btnApplyAll').addEventListener('click', applyAllSafe);
   $('btnUndo').addEventListener('click', undo);
+  if ($('btnToggleBefore')) $('btnToggleBefore').addEventListener('click', toggleBeforeAfter);
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    if (e.key !== 'z' && e.key !== 'Z') return;
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return; /* 입력칸은 브라우저 기본 실행 취소 */
+    if (state.undoStack.length) { e.preventDefault(); undo(); }
+  });
   if ($('btnCopy')) $('btnCopy').addEventListener('click', copyEditorText);
   $('btnDiff').addEventListener('click', function () {
     var panel = $('diffPanel');
@@ -1201,7 +1321,7 @@
     if (panel.classList.contains('open')) {
       if (!state.baselineText && editor.value.trim()) state.baselineText = editor.value;
       renderDiff();
-      try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+      try { panel.scrollIntoView({ block: 'nearest' }); } catch (e) {}
     }
   });
   $('btnReset').addEventListener('click', resetAll);
@@ -1229,7 +1349,7 @@
       var bi = $('batchInput');
       if (bi) bi.value = BATCH_SAMPLE;
       runBatch();
-      try { var bEl = $('batch'); if (bEl) bEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e2) {}
+      try { var bEl = $('batch'); if (bEl) bEl.scrollIntoView({ block: 'start' }); } catch (e2) {}
       showToast('대행사용 멀티라인 샘플 8줄을 일괄 검수했습니다.');
       return;
     }
@@ -1280,8 +1400,17 @@
     var btn = e.target.closest ? e.target.closest('.filter-btn') : null;
     if (!btn) return;
     state.filter = btn.getAttribute('data-filter');
+    state.showAllFindings = false;
     setFilterButtons();
     renderFindings();
+  });
+  if ($('packSuggest')) $('packSuggest').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-switch-pack]') : null;
+    if (!b) return;
+    var pk = b.getAttribute('data-switch-pack');
+    if (!Object.prototype.hasOwnProperty.call(PACKS, pk)) return;
+    setPack(pk);
+    showToast('업종 탭을 ' + PACKS[pk].label + '(으)로 전환해 다시 검수했습니다.');
   });
 
   // 공통: 제안 적용 / 무시 / 직접 수정
@@ -1363,6 +1492,8 @@
       }
       return;
     }
+    var moreBtn = t.closest ? t.closest('#btnMoreFindings') : null;
+    if (moreBtn) { state.showAllFindings = true; renderFindings(); return; }
     var restoreBtn = t.closest ? t.closest('#btnRestore') : null;
     if (restoreBtn) { state.dismissed = {}; render(); showToast('무시한 항목을 복원했습니다.'); return; }
     if (card) {
@@ -1371,6 +1502,11 @@
     }
   }
   $('findingList').addEventListener('click', handleActionClick);
+  $('findingList').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target && e.target.classList && e.target.classList.contains('finding')) {
+      selectFinding(e.target.getAttribute('data-card-key'));
+    }
+  });
   $('aiResult').addEventListener('click', handleActionClick);
   $('hlBody').addEventListener('click', function (e) {
     var mark = e.target.closest ? e.target.closest('mark.hl') : null;
@@ -1574,17 +1710,23 @@
   }
   function downloadBatchCsv() {
     if (!batchState.rows.length) { showToast('먼저 일괄 검수를 실행하세요.'); return; }
+    /* 현재 필터·검색에 보이는 행만 내보낸다(대행사: '위반 행만' 필터 → 위반 건만 엑셀로). 원래 순번은 유지. */
+    var shown = batchFilteredRows();
+    if (!shown.length) { showToast('현재 필터에 해당하는 행이 없습니다. 필터를 바꾼 뒤 다시 시도하세요.'); return; }
+    var idxOf = {};
+    batchState.rows.forEach(function (r, i) { idxOf[r.idx] = i + 1; });
     var lines = ['순번,이름,위험도,등급,치명,주의,권장수정,주요지적,원문'];
-    batchState.rows.forEach(function (r, i) {
-      lines.push([i + 1, r.name, r.score, r.grade.label, r.cnt.fatal, r.cnt.warn, r.cnt.info, r.top.join(' / '), r.text].map(csvCell).join(','));
+    shown.forEach(function (r) {
+      lines.push([idxOf[r.idx] || r.idx, r.name, r.score, r.grade.label, r.cnt.fatal, r.cnt.warn, r.cnt.info, r.top.join(' / '), r.text].map(csvCell).join(','));
     });
+    var filtered = shown.length !== batchState.rows.length;
     var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'adcheck-batch-' + nowLabel().replace(/[-: ]/g, '').slice(0, 12) + '.csv';
+    a.download = 'adcheck-batch-' + nowLabel().replace(/[-: ]/g, '').slice(0, 12) + (filtered ? '-' + (batchState.filter || 'filter') : '') + '.csv';
     document.body.appendChild(a); a.click();
     setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} a.remove(); }, 800);
-    showToast('CSV 파일을 내려받았습니다.');
+    showToast(shown.length + '건을 CSV로 내려받았습니다.' + (filtered ? ' (현재 필터 적용)' : ''));
   }
   function printBatch() {
     if (!batchState.rows.length) { showToast('먼저 일괄 검수를 실행하세요.'); return; }
@@ -1663,8 +1805,9 @@
       if (PACKS[batchState.pack] && state.pack !== batchState.pack) { state.pack = batchState.pack; state.dismissed = {}; state.selectedKey = null; renderPackTabs(); updateChecklistVisibility(); }
       var dp = $('diffPanel'); if (dp) dp.classList.remove('open');
       editor.value = row.text; state.baselineText = row.text; state.applied = []; state.undoStack = []; state.dismissed = {};
+      state.togglePair = null; state.toggleView = 'after'; state.showAllFindings = false;
       rescan();
-      try { $('editor').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      try { $('editor').scrollIntoView({ block: 'center' }); } catch (e) {}
       showToast('일괄 검수 결과를 편집기로 불러왔습니다.');
     });
   }
@@ -1805,6 +1948,7 @@
   function loadHistory(id) {
     var rec = STORE ? STORE.find('history', id) : null; if (!rec || rec.deleted) return;
     state.dismissed = {}; state.selectedKey = null; state.applied = []; state.undoStack = []; state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
+    state.togglePair = null; state.toggleView = 'after'; state.showAllFindings = false;
     clearAiResult();
     if (PACKS[rec.pack]) state.pack = rec.pack;
     renderPackTabs(); updateChecklistVisibility();
@@ -1822,7 +1966,7 @@
     state.filter = 'all'; setFilterButtons();
     rescan();
     if (rec.text && rec.text !== cur) { if (dp) dp.classList.add('open'); renderDiff(); }
-    try { var el = $('editor'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    try { var el = $('editor'); if (el) el.scrollIntoView({ block: 'center' }); } catch (e) {}
     showToast('이력을 불러와 에디터에 복원했습니다.');
   }
 
@@ -1836,7 +1980,15 @@
       '<span class="term-scope">' + escapeHtml(scope) + '</span>' +
       '<button type="button" class="term-del" data-term-del="' + escapeHtml(t.clientId) + '" aria-label="' + escapeHtml(t.term) + ' 삭제">×</button></span>';
   }
+  function updateDictHint() {
+    var el = $('dictHint'); if (!el) return;
+    var terms = STORE ? STORE.list('terms') : [];
+    var blocks = 0, allows = 0;
+    terms.forEach(function (t) { if (t.kind === 'allow') allows++; else blocks++; });
+    el.innerHTML = '내 금칙어·허용어 사전(localStorage) — <b>금칙어 ' + blocks + '</b> · <b>허용어 ' + allows + '</b> · <a href="#workspace">사전 관리</a>';
+  }
   function renderTerms() {
+    updateDictHint();
     var box = $('termList'); if (!box) return;
     var terms = STORE ? STORE.list('terms') : [];
     var blocks = terms.filter(function (t) { return t.kind !== 'allow'; });
@@ -2010,8 +2162,21 @@
       if ($('histTags')) $('histTags').value = '';
       syncChecklistBoxes();
       updateChecklistProgress();
-      render();
+      if (editor.value.trim() && state.scanned) rescan(); else render();   /* 지운 커스텀 규칙·허용어가 결과에 남지 않게 재검수 */
       showToast('게스트 데이터를 초기화했습니다.');
+    });
+    if ($('btnSaveCustomWords')) $('btnSaveCustomWords').addEventListener('click', function () {
+      if (!STORE) { showToast('로컬 저장소를 사용할 수 없습니다.'); return; }
+      var words = parseCustomWords();
+      if (!words.length) { showToast('저장할 금칙어를 쉼표로 구분해 2자 이상 입력하세요.'); return; }
+      var added = 0;
+      words.forEach(function (w) {
+        var ex = STORE.list('terms').filter(function (x) { return x.kind === 'block' && x.pack === 'all' && normKey(x.term) === normKey(w); })[0];
+        if (!ex) { STORE.upsert('terms', { kind: 'block', term: w, pack: 'all', note: '빠른 입력' }, { silent: true }); added++; }
+      });
+      $('customWords').value = '';
+      STORE.emit('terms', 'upsert');   /* 사전 목록·결과 한 번만 갱신 */
+      showToast(added ? (added + '개를 금칙어 사전(localStorage)에 저장했습니다.') : '이미 사전에 등록된 단어입니다.');
     });
 
     /* 체크리스트 */
@@ -2064,7 +2229,8 @@
     var params = Object.create(null);
     q.replace(/^\?/, '').split('&').forEach(function (kv) {
       if (!kv) return;
-      var p = kv.split('=');
+      var eq = kv.indexOf('=');
+      var p = eq >= 0 ? [kv.slice(0, eq), kv.slice(eq + 1)] : [kv, ''];
       try {
         var k = decodeURIComponent(p[0]);
         if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
@@ -2082,11 +2248,20 @@
       showToast('붙여넣은 문구를 바로 검수했습니다.');
     }
     if (window.location.hash === '#editor') {
-      setTimeout(function () {
-        try { var el = document.getElementById('editor'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } } catch (e) {}
-      }, 120);
+      try { var el = document.getElementById('editor'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } } catch (e) {}
     }
   }
+
+  /* 매체 권장 길이 선택 — localStorage 에 기억(기기 로컬 전용) */
+  (function initMediaPreset() {
+    var sel = $('mediaPreset'); if (!sel) return;
+    try { var saved = localStorage.getItem('adcheck_media_preset') || ''; if (Object.prototype.hasOwnProperty.call(MEDIA_LIMITS, saved)) { sel.value = saved; state.mediaPreset = saved; } } catch (e) {}
+    sel.addEventListener('change', function () {
+      state.mediaPreset = Object.prototype.hasOwnProperty.call(MEDIA_LIMITS, sel.value) ? sel.value : '';
+      try { if (state.mediaPreset) localStorage.setItem('adcheck_media_preset', state.mediaPreset); else localStorage.removeItem('adcheck_media_preset'); } catch (e) {}
+      updateLenStatus();
+    });
+  })();
 
   bindBatch();
   renderPackTabs();
@@ -2098,6 +2273,15 @@
   updateChecklistVisibility();
   render();
   initFromQuery();
+
+  /* 첫 클릭 지연 방지: 331개 규칙 정규식 컴파일을 유휴 시간에 미리 데워 둔다(화면·결과 변경 없음) */
+  (function warmupRules() {
+    if (!ENGINE) return;
+    var warm = (typeof ENGINE.warmText === 'function') ? ENGINE.warmText() : '사전 점검 문구 100% 최고 완치 보장';
+    var run = function () { PACK_ORDER.forEach(function (p) { try { ENGINE.scan(warm, p, RULES); } catch (e) {} }); };
+    try { if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 1500 }); else setTimeout(run, 300); }
+    catch (e) { setTimeout(run, 300); }
+  })();
 
   window.ADCHECK_APP = {
     exportBackup: exportBackup, importBackupText: importBackupText, importBackupFile: importBackupFile,
@@ -2116,6 +2300,7 @@
     sevCounts: (function () { var c = { fatal: 0, warn: 0, info: 0 }; RULES.forEach(function (r) { c[r.sev] = (c[r.sev] || 0) + 1; }); return c; })(),
     engine: ENGINE ? ENGINE.version : null,
     api: { scanText: scanText, state: state, computeScore: computeScore, loadSample: loadSample, setPack: setPack, copyEditorText: copyEditorText, runBatch: runBatch, batchState: batchState, toneVariant: toneVariant, extractReviewMarks: extractReviewMarks,
+      undo: undo, toggleBeforeAfter: toggleBeforeAfter, downloadBatchCsv: downloadBatchCsv, detectOtherPack: detectOtherPack, batchFilteredRows: batchFilteredRows,
       saveHistoryFromCurrent: saveHistoryFromCurrent, loadHistory: loadHistory, addTermFromForm: addTermFromForm, savePresetFromForm: savePresetFromForm, loadPreset: loadPreset,
       exportBackup: exportBackup, importBackupText: importBackupText, parseCsvRows: parseCsvRows, csvToBatchItems: csvToBatchItems, addCustomFindings: addCustomFindings }
   };

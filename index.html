@@ -81,6 +81,7 @@
 
           <div class="pack-tabs" id="packTabs" role="tablist" aria-label="업종 팩 선택"></div>
           <div class="pack-desc" id="packDesc"></div>
+          <div class="pack-suggest" id="packSuggest" role="status" hidden></div>
 
           <div class="samples" id="samples" aria-label="원클릭 샘플">
             <button type="button" class="sample-btn" data-sample="skin"><span class="sample-tag">병·의원</span>성형·피부과 블로그 원고</button>
@@ -111,22 +112,38 @@
           <div class="editor-foot">
             <div class="stat-bar" aria-live="polite">
               <span class="stat-pill"><b id="charCount">0자</b></span>
+              <span class="stat-pill"><span id="byteCount">0 B</span></span>
               <span class="stat-pill">문장 <b id="sentenceCount">0</b></span>
               <span class="stat-pill">줄 <b id="lineCount">0</b></span>
               <span class="stat-pill risk-zero" id="liveRisk">위험도 <b>대기</b></span>
             </div>
             <span class="hint">Ctrl/⌘ + Enter로 즉시 검수</span>
           </div>
+          <div class="len-row">
+            <label for="mediaPreset" class="hint">매체 권장 길이</label>
+            <select id="mediaPreset" aria-label="매체별 권장 길이">
+              <option value="">선택 안 함</option>
+              <option value="banner">배너 카피 (20자 이내)</option>
+              <option value="shorts">인스타·쇼츠 자막 (40자 이내)</option>
+              <option value="blogtitle">네이버 블로그 제목 (40자 이내)</option>
+              <option value="storename">스마트스토어 상품명 (50자 이내)</option>
+              <option value="yttitle">유튜브 제목 (100자 이내)</option>
+            </select>
+            <span id="lenStatus" class="hint" aria-live="polite"></span>
+          </div>
 
           <div class="custom-row">
             <label for="customWords">커스텀 금칙어</label>
             <input type="text" id="customWords" maxlength="1000" placeholder="쉼표로 구분 (예: 원장님 추천, 100% 보장)" autocomplete="off">
+            <button type="button" class="btn btn-sm" id="btnSaveCustomWords" title="쉼표로 구분한 단어를 내 금칙어 사전(localStorage)에 저장합니다">사전에 저장</button>
           </div>
+          <div class="dict-hint hint" id="dictHint"></div>
 
           <div class="toolbar">
             <button type="button" class="btn btn-primary" id="btnScan"><svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>검수하기</button>
             <button type="button" class="btn btn-accent" id="btnApplyAll"><svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>전체 안전 치환</button>
-            <button type="button" class="btn" id="btnUndo" disabled>되돌리기</button>
+            <button type="button" class="btn" id="btnUndo" disabled title="직전 상태로 되돌리기 (Ctrl/⌘ + Z)">되돌리기</button>
+            <button type="button" class="btn" id="btnToggleBefore" hidden title="안전 치환 전 원문과 치환 후 결과를 오갑니다">치환 전 보기</button>
             <button type="button" class="btn" id="btnCopy"><svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>최종 안전문 복사</button>
             <button type="button" class="btn" id="btnSaveHistory">이력 저장</button>
             <button type="button" class="btn" id="btnDiff">수정 전/후 비교</button>
@@ -470,14 +487,14 @@
       <div class="toolbar">
         <button type="button" class="btn btn-primary" id="btnBatch">일괄 검수 실행</button>
         <button type="button" class="btn btn-accent" id="btnBatchSample">샘플 8줄 불러오기</button>
-        <button type="button" class="btn" id="btnBatchCsv"><svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>결과 CSV 다운로드</button>
+        <button type="button" class="btn" id="btnBatchCsv" title="현재 필터·검색에 보이는 행만 UTF-8(BOM) CSV로 내려받습니다 — 엑셀에서 바로 열립니다"><svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>결과 CSV 다운로드</button>
         <button type="button" class="btn" id="btnBatchPrint">인쇄 리포트</button>
       </div>
       <div class="batch-tools" id="batchTools">
         <div class="batch-filters" id="batchFilters" role="group" aria-label="일괄 결과 필터">
           <button type="button" class="filter-btn active" data-bfilter="all">전체</button>
           <button type="button" class="filter-btn" data-bfilter="fatal">치명 포함</button>
-          <button type="button" class="filter-btn" data-bfilter="warn">주의 이상</button>
+          <button type="button" class="filter-btn" data-bfilter="warn">위반 행만</button>
           <button type="button" class="filter-btn" data-bfilter="safe">안전</button>
         </div>
         <input type="search" id="batchSearch" placeholder="이름·문구 검색" aria-label="일괄 결과 검색" autocomplete="off">

@@ -14,7 +14,7 @@
 .lp-topbar .mark svg path { stroke: #0a0a0a; }
 .lp-topbar .bname { font-weight: 600; font-size: 16px; letter-spacing: -0.02em; color: var(--ink); }
 .lp-topbar nav { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
-.lp-topbar nav a { font-size: 13px; font-weight: 400; color: var(--muted); text-decoration: none; padding: 6px 10px; white-space: nowrap; transition: color 0.15s; }
+.lp-topbar nav a { font-size: 13px; font-weight: 400; color: var(--muted); text-decoration: none; padding: 6px 10px; white-space: nowrap; }
 .lp-topbar nav a:hover { color: var(--ink); }
 .lp-topbar nav a[aria-current="page"] { color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--accent); }
 
@@ -58,6 +58,7 @@
 .lp-card .law { display: block; margin-top: 8px; font-size: 12px; color: var(--blue); font-weight: 400; }
 
 /* data table (TOP 10 / guide) */
+.table-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); border: 1px solid var(--line); }
 .data-table th, .data-table td { border-bottom: 1px solid var(--line); padding: 10px 11px; text-align: left; vertical-align: top; line-height: 1.55; }
 .data-table thead th { background: var(--inset); font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }

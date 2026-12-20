@@ -14,7 +14,7 @@
 .brand-sub { font-size: 11px; color: var(--muted); letter-spacing: 0; margin-top: 1px; line-height: 1.2; }
 .top-spacer { flex: 1; }
 .top-nav { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
-.top-nav a { font-size: 13px; font-weight: 400; color: var(--muted); text-decoration: none; padding: 6px 10px; white-space: nowrap; transition: color 0.15s; }
+.top-nav a { font-size: 13px; font-weight: 400; color: var(--muted); text-decoration: none; padding: 6px 10px; white-space: nowrap; }
 .top-nav a:hover { color: var(--ink); }
 .top-nav a[aria-current="page"] { color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--accent); }
 .privacy-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -55,7 +55,7 @@
 
 /* ── Pack tabs (underline) ──────────────────────────────────────────────── */
 .pack-tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 10px; flex-wrap: wrap; }
-.pack-tab { border: 0; background: none; border-radius: 0; padding: 6px 0 10px; margin-bottom: -1px; font-size: 13.5px; font-weight: 400; color: var(--muted); border-bottom: 2px solid transparent; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: color 0.15s, border-color 0.15s; }
+.pack-tab { border: 0; background: none; border-radius: 0; padding: 6px 0 10px; margin-bottom: -1px; font-size: 13.5px; font-weight: 400; color: var(--muted); border-bottom: 2px solid transparent; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .pack-tab:hover { color: var(--ink); }
 .pack-tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
 .pack-tab .cnt { font-size: 11px; font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -64,7 +64,7 @@
 
 /* ── Samples ────────────────────────────────────────────────────────────── */
 .samples { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
-.sample-btn { border: 1px solid var(--line); background: var(--inset); border-radius: var(--radius); padding: 7px 10px; font-size: 12.5px; font-weight: 400; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.sample-btn { border: 1px solid var(--line); background: var(--inset); border-radius: var(--radius); padding: 7px 10px; font-size: 12.5px; font-weight: 400; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
 .sample-btn:hover { border-color: var(--line-2); color: var(--ink); background: #151517; }
 .sample-btn .sample-tag, .sample-btn .tag { font-size: 11px; font-weight: 400; color: var(--muted); background: none; border: 0; padding: 0; border-radius: 0; }
 
@@ -76,7 +76,6 @@
 .preset-form input, .preset-form select, .batch-tools input, .calc-grid input, .calc-grid select {
   width: 100%; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; font-size: 13px;
   background: var(--inset); color: var(--ink); outline: none; min-width: 0;
-  transition: border-color 0.15s, box-shadow 0.15s;
 }
 .meta-row input::placeholder, .custom-row input::placeholder, .ai-field input::placeholder,
 .hist-save input::placeholder, .hist-tools input::placeholder, .term-form input::placeholder,
@@ -90,7 +89,6 @@
   width: 100%; min-height: 300px; border: 1px solid var(--line); border-radius: var(--radius);
   padding: 14px 15px; font-size: 15px; line-height: 1.65; resize: vertical; background: var(--inset); color: var(--ink);
   outline: none; letter-spacing: -0.01em; caret-color: var(--accent);
-  transition: border-color 0.15s, box-shadow 0.15s;
 }
 #editor::placeholder { color: var(--faint); }
 #editor:hover { border-color: var(--line-2); }
@@ -106,6 +104,20 @@
 .charcount { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .custom-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .custom-row label { font-size: 12px; color: var(--muted); white-space: nowrap; font-weight: 500; }
+.custom-row .btn { flex: none; }
+.dict-hint { margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.dict-hint a { color: var(--link); }
+.dict-hint b { color: var(--ink-2); font-weight: 600; }
+.len-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.len-row label { font-size: 12px; color: var(--muted); white-space: nowrap; font-weight: 500; }
+.len-row select { width: auto; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 5px 8px; font-size: 12px; background: var(--inset); color: var(--ink-2); }
+.len-row select:focus { outline: none; border-color: var(--accent); }
+.len-row #lenStatus { font-variant-numeric: tabular-nums; }
+.len-row #lenStatus.over { color: var(--warn); }
+.len-row #lenStatus.ok { color: var(--ok); }
+.pack-suggest { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 6px 10px; border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
+.pack-suggest b { color: var(--ink); font-weight: 600; }
+.pack-suggest .text-btn { font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; padding: 2px 0; margin-left: auto; }
 .custom-row input { padding: 7px 10px; font-size: 12.5px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
 
@@ -129,7 +141,7 @@ mark.hl:hover { box-shadow: 0 0 0 1px var(--line-2); border-radius: 3px; }
 .ring-wrap { position: relative; width: 120px; height: 120px; flex: none; }
 .ring-wrap svg { width: 120px; height: 120px; transform: rotate(-90deg); }
 .ring-bg { fill: none; stroke: var(--line); stroke-width: 8; }
-.ring-fg { fill: none; stroke: var(--fatal-solid); stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 0.5s ease, stroke 0.2s; }
+.ring-fg { fill: none; stroke: var(--fatal-solid); stroke-width: 8; stroke-linecap: round; }
 .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .ring-num { font-size: 36px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }
 .ring-unit { font-size: 10.5px; color: var(--muted); margin-top: 4px; font-weight: 400; letter-spacing: 0; }
@@ -149,7 +161,7 @@ mark.hl:hover { box-shadow: 0 0 0 1px var(--line-2); border-radius: 3px; }
 .count-chip.ai { color: var(--blue); }
 .count-chip.zero { color: var(--muted); }
 .score-bar { height: 2px; border-radius: 0; background: var(--line); margin-top: 16px; overflow: hidden; }
-.score-bar > div { height: 100%; border-radius: 0; transition: width 0.5s ease, background 0.2s; background: var(--fatal-solid); }
+.score-bar > div { height: 100%; border-radius: 0; background: var(--fatal-solid); }
 .score-note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
 
 /* ── Findings (hairline list rows, not nested cards) ────────────────────── */
@@ -187,7 +199,7 @@ mark.hl:hover { box-shadow: 0 0 0 1px var(--line-2); border-radius: 3px; }
 .guide { font-size: 13px; color: var(--ink-2); margin-top: 8px; line-height: 1.7; }
 .suggest-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
 .suggest-label { font-size: 11.5px; color: var(--muted); font-weight: 400; }
-.suggest-btn { border: 1px solid var(--line-2); background: var(--inset); color: var(--ink-2); border-radius: var(--radius-sm); padding: 5px 9px; font-size: 12px; font-weight: 400; line-height: 1.5; text-align: left; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.suggest-btn { border: 1px solid var(--line-2); background: var(--inset); color: var(--ink-2); border-radius: var(--radius-sm); padding: 5px 9px; font-size: 12px; font-weight: 400; line-height: 1.5; text-align: left; }
 .suggest-btn:hover { border-color: var(--ok); color: var(--ink); background: #151517; }
 .suggest-btn.tone-exp { border-color: var(--line-2); color: var(--ink-2); }
 .suggest-btn.tone-exp:hover { border-color: var(--blue); color: var(--ink); }

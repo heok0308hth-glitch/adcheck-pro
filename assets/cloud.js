@@ -361,7 +361,7 @@
     renderAuthModal();
     var ov = $('authOverlay'); if (ov) ov.classList.add('open');
     doc.body.classList.add('modal-open');
-    setTimeout(function () { var f = $('authEmail'); if (f && S.view !== 'account') { try { f.focus(); } catch (e) {} } }, 40);
+    var f = $('authEmail'); if (f && S.view !== 'account') { try { f.focus(); } catch (e) {} }   /* 대기 없이 즉시 포커스 */
   }
   function closeAuth() {
     var ov = $('authOverlay'); if (ov) ov.classList.remove('open');

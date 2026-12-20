@@ -285,6 +285,7 @@
     $('inquiryCopy').addEventListener('click', function () { copyText($('inquiryDraft').value, '클립보드에 복사했습니다.'); });
     $('inquiryOverlay').classList.add('open');
     document.body.classList.add('modal-open');
+    document.addEventListener('keydown', onInquiryKey);
   }
   function closeInquiry() {
     var o = $('inquiryOverlay');
@@ -299,7 +300,6 @@
       if (!t) return;
       e.preventDefault();
       openInquiry();
-      document.addEventListener('keydown', onInquiryKey);
     });
     document.addEventListener('click', function (e) {
       if (e.target && e.target.id === 'inquiryClose') closeInquiry();

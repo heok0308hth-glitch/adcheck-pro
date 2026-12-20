@@ -66,7 +66,7 @@
 /* ── Base ───────────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-html { -webkit-text-size-adjust: 100%; color-scheme: dark; scroll-behavior: smooth; scroll-padding-top: 76px; }
+html { -webkit-text-size-adjust: 100%; color-scheme: dark; scroll-padding-top: 76px; }
 body {
   background: var(--bg);
   color: var(--ink);
@@ -80,7 +80,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; }
 a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: rgba(138, 180, 216, 0.45); }
 a:hover { text-decoration-color: currentColor; }
 select option { background: var(--surface); color: var(--ink); }
@@ -107,7 +107,6 @@ b, strong { font-weight: 600; }
   border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink);
   border-radius: var(--radius); padding: 8px 13px; font-size: 13px; font-weight: 500; line-height: 1.25;
   text-decoration: none; white-space: nowrap; cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .btn:hover { background: #232328; border-color: #4a4a52; color: #fff; text-decoration: none; }
 .btn:active { background: #2a2a30; }
@@ -167,7 +166,7 @@ b, strong { font-weight: 600; }
 .faq-list { margin-top: 4px; }
 .faq-list details { border-bottom: 1px solid var(--line); padding: 0; }
 .faq-list details:last-child { border-bottom: 0; }
-.faq-list summary { list-style: none; cursor: pointer; padding: 14px 0; font-weight: 500; font-size: 14px; color: var(--ink); transition: color 0.15s; }
+.faq-list summary { list-style: none; cursor: pointer; padding: 14px 0; font-weight: 500; font-size: 14px; color: var(--ink); }
 .faq-list summary:hover { color: var(--accent-hover); }
 .faq-list summary::-webkit-details-marker { display: none; }
 .faq-list summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; font-size: 18px; line-height: 1; }
@@ -177,10 +176,10 @@ b, strong { font-weight: 600; }
 
 /* ── Primitive: link cards ──────────────────────────────────────────────── */
 .link-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
-.link-card { display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px 18px; text-decoration: none; color: var(--ink); transition: background 0.15s; }
+.link-card { display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px 18px; text-decoration: none; color: var(--ink); }
 .link-card:hover { background: var(--surface-2); text-decoration: none; }
 .link-card b { font-size: 14px; font-weight: 600; letter-spacing: -0.015em; display: flex; align-items: center; gap: 6px; color: var(--ink); }
-.link-card b::after { content: "→"; color: var(--muted); font-weight: 400; transition: color 0.15s; }
+.link-card b::after { content: "→"; color: var(--muted); font-weight: 400; }
 .link-card:hover b::after { color: var(--accent); }
 .link-card span { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
 
@@ -197,7 +196,7 @@ body.modal-open { overflow: hidden; }
   position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px); width: max-content;
   background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 500; padding: 10px 15px;
   border: 1px solid var(--line-2); border-radius: var(--radius); opacity: 0; pointer-events: none;
-  transition: opacity 0.18s, transform 0.18s; z-index: 95; max-width: calc(100vw - 32px);
+  z-index: 95; max-width: calc(100vw - 32px);
 }
 #toast.show, .site-toast.show { opacity: 1; transform: translate(-50%, 0); }
 

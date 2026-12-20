@@ -61,30 +61,38 @@
   var JOSA1 = '(?:이|가|을|를|은|는|도|의|로|으로|와|과|만|께서|께|의)';
 
   /* ── 1. 정규화 + 위치 지도 ───────────────────────────── */
+  /* 위치 지도 셀 생성 — 빠른 경로: ASCII·완성형 한글·호환 자모는 형식문자/결합문자가 아니고 NFKC로도
+     바뀌지 않으므로 검사 없이 바로 넣는다(긴 원고에서 문자열.normalize·유니코드 정규식을 글자마다 부르던
+     180ms/15k자를 수 ms 수준으로 줄인다). 나머지 문자만 기존과 동일하게 처리한다. */
   function toCells(text) {
     var cells = [];
     for (var i = 0; i < text.length; i++) {
+      var c0 = text.charCodeAt(i);
       var ch = text[i];
-      var cp = text.codePointAt(i);
-      if (cp > 0xffff) { ch = String.fromCodePoint(cp); }
-      var o = i, oe = i + ch.length;
-      if (cp > 0xffff) i++;
-      if (cp >= 0xE0000 && cp <= 0xE007F) continue;                                   /* 태그 문자 */
-      if (cp >= 0x80 && (ZW.test(ch) || (cp >= 0x300 && MARK.test(ch)))) continue;   /* 형식문자·결합문자 */
-      if (ch === '\n' || ch === '\r') {
+      if (c0 >= 0x20 && c0 < 0x7F) { cells.push({ c: ch, o: i, oe: i + 1 }); continue; }
+      if (c0 >= 0xAC00 && c0 <= 0xD7A3) { cells.push({ c: ch, o: i, oe: i + 1 }); continue; }
+      if (c0 === 10 || c0 === 13) {
         /* 문장이 끝나지 않은 줄바꿈은 공백으로 합친다(줄바꿈으로 문장을 쪼개는 우회 방지).
            단, 앞 글자가 . ! ? 따옴표·괄호 닫힘으로 끝나면 진짜 문장 경계이므로 줄바꿈을 유지한다. */
         var prev = '\n';
         for (var bi = cells.length - 1; bi >= 0; bi--) { if (cells[bi].c !== ' ') { prev = cells[bi].c; break; } }
         if (prev !== '\n' && !/[.!?…"'”’)\]]/.test(prev)) {
-          cells.push({ c: ' ', o: o, oe: oe });
+          cells.push({ c: ' ', o: i, oe: i + 1 });
         } else {
-          cells.push({ c: '\n', o: o, oe: oe });
+          cells.push({ c: '\n', o: i, oe: i + 1 });
         }
         continue;
       }
+      var cp = c0, o = i, oe = i + 1;
+      if (c0 >= 0xD800 && c0 <= 0xDBFF && i + 1 < text.length) {
+        var c1 = text.charCodeAt(i + 1);
+        if (c1 >= 0xDC00 && c1 <= 0xDFFF) { cp = (c0 - 0xD800) * 0x400 + (c1 - 0xDC00) + 0x10000; ch = text.slice(i, i + 2); oe = i + 2; i++; }
+      }
+      if (cp >= 0xE0000 && cp <= 0xE007F) continue;                                   /* 태그 문자 */
+      if (cp >= 0x80 && (ZW.test(ch) || (cp >= 0x300 && MARK.test(ch)))) continue;   /* 형식문자·결합문자 */
+      if ((cp >= 0x3131 && cp <= 0x318E)) { cells.push({ c: ch, o: o, oe: oe }); continue; } /* 호환 자모 */
       if (HANJA[ch]) ch = HANJA[ch];
-      var n = (cp >= 0x3131 && cp <= 0x318E) ? ch : ch.normalize('NFKC'); /* 낱자는 NFKC가 조합형으로 바꾸므로 그대로 둔다 */
+      var n = ch.normalize('NFKC');
       for (var k = 0; k < n.length; k++) cells.push({ c: n[k], o: o, oe: oe });
     }
     return cells;
@@ -115,19 +123,23 @@
     return out;
   }
 
-  /* 정규식으로 찾은 구간을 다른 글자로 바꾸고, 새 글자는 원래 구간 전체를 가리키게 한다 */
-  function replaceCells(cells, re, fn) {
-    var s = str(cells), out = [], last = 0, m;
+  /* 정규식으로 찾은 구간을 다른 글자로 바꾸고, 새 글자는 원래 구간 전체를 가리키게 한다.
+     바뀐 구간이 없으면 같은 배열을 그대로 돌려준다(호출부에서 문자열 재구성·다음 패스 낭비를 막음). */
+  function replaceCells(cells, re, fn, sIn) {
+    var s = sIn === undefined ? str(cells) : sIn;
+    var out = null, last = 0, m;
     re.lastIndex = 0;
     while ((m = re.exec(s)) !== null) {
       if (!m[0].length) { re.lastIndex++; continue; }
       var rep = fn(m, s);
       if (rep === null) continue;
-      for (var i = last; i < m.index; i++) out.push(cells[i]);
+      if (out === null) { out = []; for (var i0 = 0; i0 < m.index; i0++) out.push(cells[i0]); }
+      else { for (var i = last; i < m.index; i++) out.push(cells[i]); }
       var sp = span(cells, m.index, m.index + m[0].length);
       for (var k = 0; k < rep.length; k++) out.push({ c: rep[k], o: sp.o, oe: sp.oe });
       last = m.index + m[0].length;
     }
+    if (out === null) return cells;
     for (var j = last; j < cells.length; j++) out.push(cells[j]);
     return out;
   }
@@ -153,30 +165,49 @@
     return cells;
   }
 
-  var JOIN_RES = LEXICON.map(function (w) {
-    return new RegExp(w.split('').join('(?:' + SEP + ')?'), 'gu');
-  });
+  /* 우회 표기 결합 — 단어 첫 글자가 나타난 자리에서만 고정(sticky) 정규식을 돌린다.
+     기존처럼 단어 100여 개의 전역 정규식을 문장 전체에 각각 돌리면 정규화가 글자 수에 비례해
+     느려졌다(15k자에서 수십 ms). 첫 글자 위치만 확인하면 정규식 실행 횟수가 크게 줄어든다. */
+  var JOIN_RE = LEXICON.map(function (w) { return new RegExp(w.split('').join('(?:' + SEP + ')?'), 'uy'); });
+  var JOIN_JOSA_RE = new RegExp('^' + JOSA1 + '(?![가-힣])');
+  function joinRep(word, m, s) {
+    if (m[0] === word) return null;                         /* 이미 붙어 있음 */
+    var prev = s[m.index - 1];
+    if (prev && HANGUL.test(prev)) return null;             /* 보완 치료 → 완치 로 붙이지 않음 */
+    var onlySpace = /^\s*$/.test(m[0].replace(new RegExp('[' + word + ']', 'g'), ''));
+    if (onlySpace) {                                         /* 띄어쓰기만 끼운 경우는 뒤도 단어 경계여야 함 */
+      var rest = s.slice(m.index + m[0].length, m.index + m[0].length + 3);
+      if (rest && HANGUL.test(rest[0]) && !JOIN_JOSA_RE.test(rest)) return null;
+    } else {
+      /* 기호로 끊은 경우에도 뒤 글자가 한글이면 조사 하나일 때만 붙인다(완.치료 → 잘못 합침 방지) */
+      var rest2 = s.slice(m.index + m[0].length, m.index + m[0].length + 3);
+      if (rest2 && HANGUL.test(rest2[0]) && !JOIN_JOSA_RE.test(rest2)) return null;
+    }
+    return word;
+  }
   function joinObfuscated(cells) {
-    for (var r = 0; r < JOIN_RES.length; r++) {
-      var word = LEXICON[r];
-      cells = replaceCells(cells, JOIN_RES[r], function (m, s) {
-        if (m[0] === word) return null;                         /* 이미 붙어 있음 */
-        var prev = s[m.index - 1];
-        if (prev && HANGUL.test(prev)) return null;             /* 보완 치료 → 완치 로 붙이지 않음 */
-        var onlySpace = /^\s*$/.test(m[0].replace(new RegExp('[' + word + ']', 'g'), ''));
-        if (onlySpace) {                                         /* 띄어쓰기만 끼운 경우는 뒤도 단어 경계여야 함 */
-          var rest = s.slice(m.index + m[0].length, m.index + m[0].length + 3);
-          if (rest && HANGUL.test(rest[0]) && !(new RegExp('^' + JOSA1 + '(?![가-힣])').test(rest))) return null;
-        } else {
-          /* 기호로 끊은 경우에도 뒤 글자가 한글이면 조사 하나일 때만 붙인다(완.치료 → 잘못 합침 방지) */
-          var rest2 = s.slice(m.index + m[0].length, m.index + m[0].length + 3);
-          if (rest2 && HANGUL.test(rest2[0]) && !(new RegExp('^' + JOSA1 + '(?![가-힣])').test(rest2))) {
-            /* 단, 뒤 글자가 원래 끼워 넣은 기호였으면 이미 m[0] 안에 들어 있으므로 여기서는 진짜 다음 글자다 */
-            return null;
-          }
-        }
-        return word;
-      });
+    var sCur = str(cells);
+    for (var r = 0; r < LEXICON.length; r++) {
+      var word = LEXICON[r], ch0 = word.charAt(0);
+      if (sCur.indexOf(ch0) < 0) continue;                  /* 첫 글자가 없으면 맞을 수 없다 */
+      var re = JOIN_RE[r], out = null, last = 0, from = 0, pos;
+      while ((pos = sCur.indexOf(ch0, from)) !== -1) {
+        re.lastIndex = pos;
+        var m = re.exec(sCur);
+        if (!m) { from = pos + 1; continue; }
+        var rep = joinRep(word, m, sCur);
+        if (rep === null) { from = pos + m[0].length; continue; }
+        if (out === null) { out = []; for (var i0 = 0; i0 < pos; i0++) out.push(cells[i0]); }
+        else { for (var i = last; i < pos; i++) out.push(cells[i]); }
+        var sp = span(cells, pos, pos + m[0].length);
+        for (var k = 0; k < rep.length; k++) out.push({ c: rep[k], o: sp.o, oe: sp.oe });
+        last = pos + m[0].length;
+        from = last;
+      }
+      if (out !== null) {
+        for (var j = last; j < cells.length; j++) out.push(cells[j]);
+        cells = out; sCur = str(cells);
+      }
     }
     return cells;
   }
@@ -224,8 +255,12 @@
     cells = joinSyllableDots(cells);
     cells = joinObfuscated(cells);
     cells = joinSyllableDots(cells);
-    for (var t = 0; t < TOKEN_MAPS.length; t++) cells = replaceCells(cells, TOKEN_MAPS[t][0], TOKEN_MAPS[t][1]);
-    return { norm: str(cells), cells: cells };
+    var sTok = str(cells);
+    for (var t = 0; t < TOKEN_MAPS.length; t++) {
+      var nextTok = replaceCells(cells, TOKEN_MAPS[t][0], TOKEN_MAPS[t][1], sTok);
+      if (nextTok !== cells) { cells = nextTok; sTok = str(cells); }
+    }
+    return { norm: sTok, cells: cells };
   }
 
   /* ── 2. 문맥 필터 ─────────────────────────────────────── */
@@ -520,5 +555,12 @@
     return { text: cur, applied: applied, warnings: warnings };
   }
 
-  return { normalize: normalize, scan: scan, applyOne: applyOne, applyAll: applyAll, fixJosa: fixJosa, version: '2026-12-20-v4sec' };
+  /* 워밍업용 문자열: 모든 우회결합 단어의 첫 글자와 토큰 정규식이 걸리는 표현을 담아
+     첫 사용 시 정규식 지연 컴파일이 버튼 클릭 중에 일어나지 않게 한다. */
+  var WARM_TEXT = (function () {
+    var s = '';
+    for (var i = 0; i < LEXICON.length; i++) s += LEXICON[i].charAt(0) + ' ';
+    return s + '완 치 부 작 용 없음 국.내.최.고 100프로 1 위 No.1 無부작용 最高 完治 皺 肌 ㅂㅈㅇ CURE 안티에이징 10 % 3 개';
+  })();
+  return { normalize: normalize, scan: scan, applyOne: applyOne, applyAll: applyAll, fixJosa: fixJosa, warmText: function () { return WARM_TEXT; }, version: '2026-12-20-v4sec' };
 });
