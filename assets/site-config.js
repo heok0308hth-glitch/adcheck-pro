@@ -16,6 +16,7 @@
    - enableGoogleOAuth : Supabase > Authentication > Providers 에서 Google 을 켠 뒤에만 true.
                          false 이면 로그인 모달에서 Google 버튼을 숨긴다(Unsupported provider 오류 방지).
    - 값이 비어 있으면 로그인 스크립트조차 불러오지 않으며 외부 요청 0건으로 게스트 모드만 동작합니다.
+   - SDK 는 assets/vendor/supabase.min.js 로컬 번들만 사용합니다(외부 CDN 폴백 없음).
    - Supabase SQL Editor 에서 supabase/schema.sql 을 한 번 실행하면 테이블·RLS·Realtime 이 준비됩니다.
    - Auth > URL Configuration: Site URL / Redirect URLs 에 배포 주소(예: https://<계정>.github.io/<저장소>/**)를 등록. */
 window.ADCHECK_SITE = {
@@ -37,6 +38,5 @@ window.ADCHECK_CLOUD = {
   enableGoogleOAuth: false,   /* Google Provider 활성화 후 true 로 변경 */
   realtime: true,             /* 다기기 실시간 동기화(Realtime websocket). 끄면 포커스·30초 폴링만 사용 */
   redirectPath: '',           /* 비우면 현재 페이지. 배포 주소 예: https://<계정>.github.io/<저장소>/index.html */
-  sdkLocal: 'assets/vendor/supabase.min.js',
-  sdkCdn: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js'
+  sdkLocal: 'assets/vendor/supabase.min.js'   /* 동일 출처 로컬 번들만 사용(CDN 폴백 없음 · CSP script-src 'self') */
 };

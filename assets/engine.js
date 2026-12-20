@@ -16,7 +16,11 @@
   'use strict';
 
   var HANGUL = /[가-힣]/;
-  var ZW = /[\u200B-\u200D\uFEFF\u2060\u00AD\u180E]/;
+  /* 보이지 않는 형식 문자(제로폭·Bidi 오버라이드/격리·BOM·소프트하이픈 등)와 결합문자(Me/Mn/Mc),
+     유니코드 태그 문자(U+E0000–E007F)를 정규화 전에 제거한다. '완\u202E치'·'완\u0301치' 같은
+     문자 삽입 우회(Unicode normalization / Bidi spoofing, PortSwigger Top 10 2025 #4)를 무력화한다. */
+  var ZW = /[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]|\p{Cf}/u;
+  var MARK = /\p{M}/u;
   /* 한자 음독 변환 — 광고에서 섞어 쓰는 흔한 한자(完治·最高·副作用·無 등)를 한글로 정규화 */
   var HANJA = {
     '無': '무', '完': '완', '治': '치', '療': '료', '效': '효', '果': '과', '副': '부', '作': '작', '用': '용',
@@ -65,7 +69,8 @@
       if (cp > 0xffff) { ch = String.fromCodePoint(cp); }
       var o = i, oe = i + ch.length;
       if (cp > 0xffff) i++;
-      if (ZW.test(ch)) continue;
+      if (cp >= 0xE0000 && cp <= 0xE007F) continue;                                   /* 태그 문자 */
+      if (cp >= 0x80 && (ZW.test(ch) || (cp >= 0x300 && MARK.test(ch)))) continue;   /* 형식문자·결합문자 */
       if (ch === '\n' || ch === '\r') {
         /* 문장이 끝나지 않은 줄바꿈은 공백으로 합친다(줄바꿈으로 문장을 쪼개는 우회 방지).
            단, 앞 글자가 . ! ? 따옴표·괄호 닫힘으로 끝나면 진짜 문장 경계이므로 줄바꿈을 유지한다. */
@@ -515,5 +520,5 @@
     return { text: cur, applied: applied, warnings: warnings };
   }
 
-  return { normalize: normalize, scan: scan, applyOne: applyOne, applyAll: applyAll, fixJosa: fixJosa, version: '2026-12-19-v3x' };
+  return { normalize: normalize, scan: scan, applyOne: applyOne, applyAll: applyAll, fixJosa: fixJosa, version: '2026-12-20-v4sec' };
 });

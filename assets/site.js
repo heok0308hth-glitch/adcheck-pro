@@ -4,13 +4,25 @@
 (function () {
   'use strict';
 
+  /* 클릭재킹 보완: GitHub Pages 정적 호스팅은 응답 헤더(X-Frame-Options/CSP frame-ancestors)를 못 넣고
+     meta CSP 의 frame-ancestors 는 무시되므로, 프레임 안에서 렌더된 경우 화면을 숨기고 최상위로 이동을 시도한다. */
+  try {
+    if (window.top !== window.self) {
+      document.documentElement.style.visibility = 'hidden';
+      try { window.top.location = window.self.location.href; } catch (e) {}
+    }
+  } catch (e2) { try { document.documentElement.style.visibility = 'hidden'; } catch (e3) {} }
+
   function $(id) { return document.getElementById(id); }
   function esc(s) {
     return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function isHttps(u) { return typeof u === 'string' && /^https:\/\/[^\s<>"]+$/i.test(u.trim()); }
-  function isEmail(e) { return typeof e === 'string' && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(e.trim()); }
-  function cfg() { return window.ADCHECK_SITE || {}; }
+  function isEmail(e) { return typeof e === 'string' && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(e.trim()); }
+  function cfg() {
+    var c = window.ADCHECK_SITE;
+    return (c && typeof c === 'object' && !c.nodeType) ? c : {};   /* DOM 클로버링 요소 방어 */
+  }
   function copyText(text, msg) {
     text = String(text || '');
     if (!text) return;
@@ -50,7 +62,8 @@
        같은 문서에서 도는 광고 스크립트는 키 입력칸·sessionStorage를 읽을 수 있다. 광고는 랜딩·가이드 페이지에만. */
     if (document.getElementById('aiKey')) valid = false;
     var slots = document.querySelectorAll('.ad-slot[data-ad-slot]');
-    if (!valid) {
+    /* 광고 슬롯이 없는 페이지(이용약관·개인정보처리방침 등)와 검수기에서는 스크립트를 넣지 않는다 */
+    if (!valid || !slots.length) {
       for (var i = 0; i < slots.length; i++) { slots[i].hidden = true; slots[i].innerHTML = ''; }
       return false;
     }

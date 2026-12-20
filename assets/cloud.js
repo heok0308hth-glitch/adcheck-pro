@@ -16,20 +16,21 @@
     supabaseKey: '',
     supabaseAnonKey: '',
     sdkLocal: 'assets/vendor/supabase.min.js',
-    sdkCdn: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js',
     redirectPath: '',
     realtime: true,
     pollMs: 30000,
     enableGoogleOAuth: false   /* Supabase 대시보드에서 Google Provider 를 켠 뒤에만 true 로 변경 */
   };
+  var hasOwn = Object.prototype.hasOwnProperty;
   function cfg() {
-    var c = root.ADCHECK_CLOUD || {};
+    var c = root.ADCHECK_CLOUD;
+    if (!c || typeof c !== 'object' || c.nodeType) c = {};   /* DOM 클로버링(요소)으로 설정이 덮이지 않게 타입 확인 */
     var out = {};
-    for (var k in DEFAULT_CFG) if (Object.prototype.hasOwnProperty.call(DEFAULT_CFG, k)) out[k] = (c[k] !== undefined && c[k] !== null && c[k] !== '') ? c[k] : DEFAULT_CFG[k];
+    for (var k in DEFAULT_CFG) if (hasOwn.call(DEFAULT_CFG, k)) out[k] = (hasOwn.call(c, k) && c[k] !== undefined && c[k] !== null && c[k] !== '') ? c[k] : DEFAULT_CFG[k];
     if (c.enableGoogleOAuth === false) out.enableGoogleOAuth = false;
     if (c.enableGoogleOAuth === true) out.enableGoogleOAuth = true;
-    if (c.supabaseKey) out.supabaseKey = c.supabaseKey;
-    if (c.supabaseAnonKey) out.supabaseAnonKey = c.supabaseAnonKey;
+    if (hasOwn.call(c, 'supabaseKey') && c.supabaseKey) out.supabaseKey = c.supabaseKey;
+    if (hasOwn.call(c, 'supabaseAnonKey') && c.supabaseAnonKey) out.supabaseAnonKey = c.supabaseAnonKey;
     return out;
   }
   function cleanUrl(u) { return String(u || '').trim().replace(/\/+$/, ''); }
@@ -117,17 +118,18 @@
     var c = cfg();
     S.sdkPromise = new Promise(function (resolve, reject) {
       if (root.supabase && typeof root.supabase.createClient === 'function') return resolve(root.supabase);
-      function inject(src, onErr) {
-        var s = doc.createElement('script');
-        s.src = src; s.async = true; s.setAttribute('data-adcheck-cloud-sdk', '1');
-        s.onload = function () {
-          if (root.supabase && typeof root.supabase.createClient === 'function') resolve(root.supabase);
-          else onErr(new Error('SDK 전역 객체를 찾지 못했습니다.'));
-        };
-        s.onerror = function () { onErr(new Error('SDK 로드 실패: ' + src)); };
-        doc.head.appendChild(s);
-      }
-      inject(c.sdkLocal, function () { inject(c.sdkCdn, function (err) { reject(err); }); });
+      /* 로컬 동일 출처 번들만 로드한다(CDN 폴백 제거 — 제3자 스크립트 공급망·CSP 우회 표면 차단).
+         경로는 assets/vendor/*.js 화이트리스트로 고정해 설정 오염 시에도 임의 스크립트를 불러오지 않는다. */
+      var src = String(c.sdkLocal || 'assets/vendor/supabase.min.js');
+      if (!/^assets\/vendor\/[A-Za-z0-9._-]+\.js$/.test(src)) src = 'assets/vendor/supabase.min.js';
+      var s = doc.createElement('script');
+      s.src = src; s.async = true; s.setAttribute('data-adcheck-cloud-sdk', '1');
+      s.onload = function () {
+        if (root.supabase && typeof root.supabase.createClient === 'function') resolve(root.supabase);
+        else reject(new Error('SDK 전역 객체를 찾지 못했습니다.'));
+      };
+      s.onerror = function () { reject(new Error('SDK 로드 실패: ' + src)); };
+      doc.head.appendChild(s);
     });
     return S.sdkPromise;
   }
@@ -163,8 +165,8 @@
       var migrated = 0, changedAny = false;
       var meta = STORE.getMeta();
       if (meta.ownerUserId && meta.ownerUserId !== uid) {
-        /* 이 브라우저 캐시가 다른 계정 것으로 남아 있으면 새 계정 데이터로 교체한다(섞이지 않게). */
-        STORE.clearLocalData({ silent: true });
+        /* 이 브라우저 캐시가 다른 계정 것으로 남아 있으면 새 계정 데이터로 교체한다(체크리스트 포함, 섞이지 않게). */
+        STORE.clearLocalData({ silent: true, includeChecks: true });
         changedAny = true;
       }
       var wasGuest = !STORE.getMeta().ownerUserId;
@@ -250,7 +252,7 @@
   }
   function handleSignedOut() {
     var had = !!S.user;
-    S.user = null; S.nickname = ''; S.sync = 'guest'; S.lastSyncAt = null; S.lastError = ''; S.recovery = false;
+    S.user = null; S.nickname = ''; S.sync = 'guest'; S.lastSyncAt = null; S.lastError = ''; S.recovery = false; S.lastEvent = '';
     if (S.client) { try { S.client.removeAllChannels(); } catch (e) {} }
     unsubscribeRealtime();
     renderAccount();
@@ -344,10 +346,13 @@
   /* ── 인증 모달 ──────────────────────────────────────────────────────────── */
   function redirectUrl() {
     try {
-      var c = cfg();
-      if (c.redirectPath) return new URL(c.redirectPath, root.location.href).href;
-      if (root.location.origin && root.location.origin !== 'null') return root.location.origin + root.location.pathname;
-      return root.location.href.split(/[?#]/)[0];
+      var c = cfg(), loc = root.location;
+      var origin = (loc.origin && loc.origin !== 'null') ? loc.origin : '';
+      var fallback = origin ? (origin + loc.pathname) : String(loc.href).split(/[?#]/)[0];
+      if (!c.redirectPath) return fallback;
+      var u = new URL(c.redirectPath, loc.href);
+      if (origin && u.origin !== origin) return fallback;   /* 외부·프로토콜상대 리다이렉트 차단 */
+      return u.href;
     } catch (e) { return String(root.location.href).split(/[?#]/)[0]; }
   }
   function openAuth(view) {
@@ -370,7 +375,7 @@
       '</div>';
   }
   function authLegalHtml() {
-    return '<p class="auth-legal">계속하면 <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="terms.html" target="_blank" rel="noopener">이용약관</a>에 동의하는 것으로 봅니다.</p>';
+    return '<p class="auth-legal">계속하면 <a href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a> · <a href="terms.html" target="_blank" rel="noopener noreferrer">이용약관</a>에 동의하는 것으로 봅니다.</p>';
   }
   function renderAuthModal() {
     var body = $('authBody'); if (!body) return;

@@ -132,9 +132,18 @@
     return n;
   }
   function parseCustomWords() {
-    var raw = ($('customWords').value || '').trim();
+    var raw = ($('customWords').value || '').trim().slice(0, 4000);
     if (!raw) return [];
-    return raw.split(/[,，\n]/).map(function (s) { return s.trim(); }).filter(function (s) { return s.length >= 2; }).slice(0, 30);
+    return raw.split(/[,，\n]/).map(function (s) { return s.trim().slice(0, 80); })
+      .filter(function (s) { return s.length >= 2 && normKey(s).length >= 1; }).slice(0, 30);
+  }
+  /* AI 응답 등 외부 JSON 값 → 안전한 문자열(객체·배열은 '' 로, String() 크래시 방지) */
+  function aiStr(v, max) {
+    if (v === null || v === undefined) return '';
+    var t = typeof v;
+    if (t === 'object' || t === 'function' || t === 'symbol') return '';
+    v = String(v).trim();
+    return max ? v.slice(0, max) : v;
   }
 
   /* ── 스캔 ───────────────────────────────── */
@@ -170,13 +179,17 @@
     if (!STORE || typeof STORE.activeTerms !== 'function') return [];
     try { return STORE.activeTerms(kind, pack) || []; } catch (e) { return []; }
   }
-  function normKey(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
+  function normKey(s) {
+    if (s === null || s === undefined) return '';
+    if (typeof s === 'object' || typeof s === 'function') return '';
+    return String(s).toLowerCase().replace(/\s+/g, '');
+  }
   function addCustomFindings(text, pack, out, includeInput) {
     var custom = includeInput === false ? [] : parseCustomWords().slice();
     var saved = getSavedTerms('block', pack);
     for (var si = 0; si < saved.length; si++) {
-      var w = String(saved[si] || '').trim();
-      if (w && custom.indexOf(w) < 0) custom.push(w);
+      var w = typeof saved[si] === 'string' ? saved[si].trim().slice(0, 80) : '';
+      if (w && normKey(w) && custom.indexOf(w) < 0) custom.push(w);
     }
     var allow = getSavedTerms('allow', pack);
     var allowSupp = 0;
@@ -199,16 +212,20 @@
         }
       }
       if (allow.length) {
-        var allowKeys = allow.map(normKey).filter(Boolean);
+        /* 허용어 최소 2자(공백 제거 기준) — 1글자 허용어('완','치','1' 등)가 광범위한 법정 규칙을
+           통째로 지우는 화이트리스트 무력화를 막는다. 지적 문구도 2자 이상일 때만 비교한다. */
+        var allowKeys = allow.map(normKey).filter(function (k) { return k && k.length >= 2; }).slice(0, 200);
         if (allowKeys.length) {
           var keptAllow = [];
           for (var oi = 0; oi < out.length; oi++) {
             var f = out[oi];
             if (f.isMissing) { keptAllow.push(f); continue; }
             var mk = normKey(f.match), hit = false;
-            for (var ai = 0; ai < allowKeys.length; ai++) {
-              var ak = allowKeys[ai];
-              if (ak && (mk === ak || mk.indexOf(ak) >= 0 || ak.indexOf(mk) >= 0)) { hit = true; break; }
+            if (mk.length >= 2) {
+              for (var ai = 0; ai < allowKeys.length; ai++) {
+                var ak = allowKeys[ai];
+                if (ak && ak.length >= 2 && (mk === ak || mk.indexOf(ak) >= 0 || ak.indexOf(mk) >= 0)) { hit = true; break; }
+              }
             }
             if (hit) allowSupp++; else keptAllow.push(f);
           }
@@ -552,8 +569,9 @@
 
   /* ── 렌더: 지적 카드 ────────────────────── */
   function findingCardHtml(f, ai) {
-    var sevCls = ai ? 'ai' : f.sev;
-    var badge = ai ? ('AI ' + SEV[f.sev].label) : SEV[f.sev].label;
+    var sevKey = SEV[f.sev] ? f.sev : 'warn';
+    var sevCls = ai ? 'ai' : sevKey;
+    var badge = ai ? ('AI ' + SEV[sevKey].label) : SEV[sevKey].label;
     var quote = f.isMissing ? ('문서 누락 · <b>' + escapeHtml(f.title) + '</b>') : ('&ldquo;<b>' + escapeHtml(f.match) + '</b>&rdquo;');
     var html = '<article class="finding sev-' + sevCls + (state.selectedKey === f.key ? ' active' : '') + '" data-card-key="' + escapeHtml(f.key) + '" tabindex="0">';
     html += '<div class="finding-top"><span class="sev-badge ' + sevCls + '">' + badge + '</span>';
@@ -762,14 +780,14 @@
     var box = $('packTabs');
     var html = '';
     Object.keys(PACKS).forEach(function (p) {
-      html += '<button type="button" class="pack-tab' + (state.pack === p ? ' active' : '') + '" role="tab" aria-selected="' + (state.pack === p) + '" data-pack="' + p + '">' + PACKS[p].label + '<span class="cnt">' + packRuleCount(p) + '</span></button>';
+      html += '<button type="button" class="pack-tab' + (state.pack === p ? ' active' : '') + '" role="tab" aria-selected="' + (state.pack === p) + '" data-pack="' + escapeHtml(p) + '">' + escapeHtml(PACKS[p].label) + '<span class="cnt">' + packRuleCount(p) + '</span></button>';
     });
     box.innerHTML = html;
     $('packDesc').textContent = PACKS[state.pack].desc + ' · 적용 규칙 ' + packRuleCount(state.pack) + '개';
     updateChecklistVisibility();
   }
   function setPack(pack, opts) {
-    if (!PACKS[pack]) return;
+    if (!Object.prototype.hasOwnProperty.call(PACKS, pack)) return;
     state.pack = pack;
     state.dismissed = {};
     state.selectedKey = null;
@@ -781,6 +799,7 @@
 
   /* ── 샘플 ───────────────────────────────── */
   function loadSample(key) {
+    if (!Object.prototype.hasOwnProperty.call(SAMPLES, key)) return;
     var s = SAMPLES[key];
     if (!s) return;
     state.pack = s.pack;
@@ -894,34 +913,33 @@
   }
 
   function normalizeAIResponse(parsed) {
-    var obj = parsed;
-    if (Array.isArray(obj)) obj = { summary: '', findings: obj };
+    var obj = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : (Array.isArray(parsed) ? { findings: parsed } : {});
     var items = obj.findings || obj.results || obj.issues || obj.violations || [];
     if (!Array.isArray(items)) items = [];
-    var summary = (obj.summary || obj.overall || obj.요약 || '');
+    var summary = aiStr(obj.summary || obj.overall || obj.요약 || '', 800);
     var mapped = [];
     for (var i = 0; i < items.length && i < 40; i++) {
-      var it = items[i] || {};
-      var quote = String(it.quote || it.text || it.phrase || '').trim();
+      var it = (items[i] && typeof items[i] === 'object' && !Array.isArray(items[i])) ? items[i] : {};
+      var quote = aiStr(it.quote || it.text || it.phrase || '', 200);
       if (!quote) continue;
-      var sv = String(it.severity || it.level || 'warn').toLowerCase();
+      var sv = aiStr(it.severity || it.level || 'warn', 20).toLowerCase();
       var sev = 'warn';
       if (/fatal|critical|high|치명|심각/.test(sv)) sev = 'fatal';
       else if (/info|low|minor|권장|경미/.test(sv)) sev = 'info';
-      var rewrite = String(it.rewrite || it.suggestion || it.fix || '').trim();
+      var rewrite = aiStr(it.rewrite || it.suggestion || it.fix || '', 300);
       mapped.push({
         key: 'AI::' + quote.slice(0, 80),
-        ruleId: 'AI', cat: it.category || 'AI 문맥', sev: sev, source: 'ai',
-        title: String(it.title || '문맥상 위반 소지').slice(0, 120),
-        law: String(it.law || 'AI 문맥 판단 — 조문은 원문 확인 필요').slice(0, 180),
-        guide: String(it.guide || it.reason || '').slice(0, 600),
+        ruleId: 'AI', cat: aiStr(it.category, 60) || 'AI 문맥', sev: sev, source: 'ai',
+        title: aiStr(it.title, 120) || '문맥상 위반 소지',
+        law: aiStr(it.law, 180) || 'AI 문맥 판단 — 조문은 원문 확인 필요',
+        guide: aiStr(it.guide || it.reason || '', 600),
         match: quote.slice(0, 120), quote: quote,
         start: -1, end: -1,
         suggestions: rewrite ? [rewrite.slice(0, 200)] : [],
         append: null, isMissing: false
       });
     }
-    return { summary: String(summary).slice(0, 800), findings: mapped };
+    return { summary: summary, findings: mapped };
   }
 
   function callGemini(model, key, prompt) {
@@ -1065,7 +1083,7 @@
     html += '<div><span>업종 팩</span><b>' + escapeHtml(PACKS[state.pack].label) + '</b></div>';
     html += '<div><span>기관·브랜드</span><b>' + (client ? escapeHtml(client) : '—') + '</b></div>';
     html += '<div><span>매체·채널</span><b>' + (media ? escapeHtml(media) : '—') + '</b></div>';
-    html += '<div><span>채널</span><b>' + (CHANNEL_LABEL[currentChannel()] ? escapeHtml(CHANNEL_LABEL[currentChannel()]) : '—') + '</b></div>';
+    html += '<div><span>채널</span><b>' + (hasOwn(CHANNEL_LABEL, currentChannel()) ? escapeHtml(CHANNEL_LABEL[currentChannel()]) : '—') + '</b></div>';
     html += '<div><span>심의필 번호</span><b>' + (($('reviewNo') && $('reviewNo').value.trim()) ? escapeHtml($('reviewNo').value.trim()) : '—') + '</b></div>';
     html += '</div>';
     html += '<div class="r-score"><div><div class="r-score-num">' + score + '</div><div class="r-score-label">위험도 / 100</div></div>';
@@ -1267,6 +1285,13 @@
     $('aiModel').placeholder = '비우면 키로 쓸 수 있는 모델을 자동 선택';
     loadKeyFor(this.value);           /* Gemini 키가 OpenAI로 전송되는 사고 방지 */
   });
+  /* 로그아웃·계정 전환 시 AI API 키(입력칸·sessionStorage·모델 캐시)를 즉시 정리한다(공용 기기 누수 방지) */
+  function clearSecrets() {
+    try { $('aiKey').value = ''; if ($('aiRemember')) $('aiRemember').checked = false; } catch (e) {}
+    try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('adcheck_ai_key_') === 0) sessionStorage.removeItem(k); }); } catch (e2) {}
+    try { Object.keys(MODEL_CACHE).forEach(function (k) { delete MODEL_CACHE[k]; }); } catch (e3) {}
+  }
+  document.addEventListener('adcheck:auth-changed', function (e) { if (!e.detail || !e.detail.signedIn) clearSecrets(); });
   $('btnAI').addEventListener('click', runAIScan);
   $('aiRemember').addEventListener('change', saveKey);
   $('aiKey').addEventListener('input', saveKey);
@@ -1300,7 +1325,7 @@
         var first = line.slice(0, sep).trim(), rest = line.slice(sep + 1).trim();
         if (rest.length >= 4 && !/[.!?。]$/.test(first)) { name = first.replace(/^"|"$/g, ''); text = rest.replace(/^"|"$/g, ''); }
       }
-      out.push({ name: name || ('#' + (out.length + 1)), text: text });
+      out.push({ name: (name || ('#' + (out.length + 1))).slice(0, 120), text: text });
       if (out.length >= 500) break;
     }
     return out;
@@ -1349,7 +1374,7 @@
       else if (cells.length >= 2) { name = cells[0]; txt = cells.slice(1).filter(Boolean).join(' '); }
       else txt = cells[0] || '';
       if (!txt) continue;
-      out.push({ name: name || ('#' + (out.length + 1)), text: txt.slice(0, 20000) });
+      out.push({ name: (name || ('#' + (out.length + 1))).slice(0, 120), text: txt.slice(0, 20000) });
       if (out.length >= 500) break;
     }
     return out;
@@ -1367,7 +1392,7 @@
   }
   function runBatch(itemsOverride) {
     var raw = $('batchInput') ? $('batchInput').value : '';
-    var items = Array.isArray(itemsOverride) && itemsOverride.length ? itemsOverride : batchParse(raw);
+    var items = Array.isArray(itemsOverride) && itemsOverride.length ? itemsOverride.slice(0, 500) : batchParse(raw);
     var sum = $('batchSummary'), table = $('batchTable');
     if (!items.length) { if (sum) sum.textContent = '검수할 문구를 한 줄에 하나씩 입력하세요 (또는 이름,문구 순서의 CSV).'; if (table) table.innerHTML = ''; batchState.rows = []; return; }
     var pack = state.pack;
@@ -1425,7 +1450,15 @@
     h += '</tbody></table>';
     table.innerHTML = h;
   }
-  function csvCell(v) { v = String(v === null || v === undefined ? '' : v); return '"' + v.replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }
+  /* CSV Formula Injection 방어 (OWASP WSTG / USENIX WOOT 2025 'Comma Separated Vulnerabilities'):
+     수식 트리거 문자(= + - @ 탭 CR LF 및 전각 ＝＋－＠)로 시작하거나, 공백·제로폭·BOM 뒤에 오는 셀은
+     선행 아포스트로피(')를 붙여 스프레드시트가 텍스트로 읽게 하고 항상 큰따옴표로 감싼다. */
+  var CSV_FORMULA_LEAD = /^[\s\u200B-\u200D\uFEFF\u00A0\u3000]*[=+\-@＝＋－＠]/;
+  function csvCell(v) {
+    v = String(v === null || v === undefined ? '' : v).replace(/[\r\n]+/g, ' ');
+    if (CSV_FORMULA_LEAD.test(v) || /^[\t\r\n]/.test(v)) v = "'" + v;
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
   function downloadBatchCsv() {
     if (!batchState.rows.length) { showToast('먼저 일괄 검수를 실행하세요.'); return; }
     var lines = ['순번,이름,위험도,등급,치명,주의,권장수정,주요지적,원문'];
@@ -1461,6 +1494,7 @@
     if ($('btnBatchSample')) $('btnBatchSample').addEventListener('click', function () { bi.value = BATCH_SAMPLE; runBatch(); });
     if ($('batchFile')) $('batchFile').addEventListener('change', function () {
       var file = this.files && this.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { showToast('CSV 파일이 너무 큽니다. (최대 5MB)'); this.value = ''; return; }
       var input = this;
       var reader = new FileReader();
       reader.onload = function () {
@@ -1504,6 +1538,8 @@
   /* ══════════ 내 작업공간: 이력함 · 커스텀 규칙/허용어 · 브랜드·심의필 프리셋 · 체크리스트 · 채널 가이드 ══════════
      게스트에서는 localStorage(STORE)에만 저장하고, 로그인하면 cloud.js 가 같은 저장소를 클라우드와 동기화한다. */
   var CHANNEL_LABEL = { blog: '네이버 블로그', insta: '인스타그램', store: '스마트스토어', youtube: '유튜브' };
+  function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function chanLabel(ch) { return hasOwn(CHANNEL_LABEL, ch) ? CHANNEL_LABEL[ch] : ch; }
   function packLabelOf(p) { return (PACKS[p] && PACKS[p].label) || p; }
   function currentChannel() { var el = $('channelName'); return el ? el.value : ''; }
   function fmtShort(iso) { try { var d = new Date(iso); if (isNaN(d.getTime())) return ''; function p(n) { return (n < 10 ? '0' : '') + n; } return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); } catch (e) { return ''; } }
@@ -1511,7 +1547,7 @@
   /* ── 채널별 톤 가이드 ── */
   var guideChannel = 'blog';
   function setGuideChannel(ch) {
-    if (!CHANNEL_LABEL[ch]) ch = 'blog';
+    if (!hasOwn(CHANNEL_LABEL, ch)) ch = 'blog';
     guideChannel = ch;
     var tabs = document.querySelectorAll('#channelTabs .channel-tab');
     for (var i = 0; i < tabs.length; i++) { var on = tabs[i].getAttribute('data-channel') === ch; tabs[i].classList.toggle('active', on); tabs[i].setAttribute('aria-selected', on ? 'true' : 'false'); }
@@ -1521,7 +1557,7 @@
   function updateChannelHint() {
     var ch = currentChannel();
     var hint = $('channelActiveHint');
-    if (hint) hint.textContent = ch ? ('현재 채널: ' + (CHANNEL_LABEL[ch] || ch)) : '채널을 고르면 에디터·리포트에 연동됩니다';
+    if (hint) hint.textContent = ch ? ('현재 채널: ' + (chanLabel(ch))) : '채널을 고르면 에디터·리포트에 연동됩니다';
     if (ch) setGuideChannel(ch);
   }
 
@@ -1681,7 +1717,7 @@
     if (!STORE) return;
     var inp = $('termInput'); if (!inp) return;
     var term = String(inp.value || '').trim().slice(0, 60);
-    if (!term) { showToast('추가할 단어나 문구를 입력하세요.'); inp.focus(); return; }
+    if (!term || !normKey(term).replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD\u180E]/g, '')) { showToast('추가할 단어나 문구를 입력하세요.'); inp.focus(); return; }
     var kind = ($('termKind') && $('termKind').value === 'allow') ? 'allow' : 'block';
     var pack = ($('termPack') && $('termPack').value) || 'all';
     var ex = STORE.list('terms').filter(function (t) { return t.kind === kind && t.pack === pack && normKey(t.term) === normKey(term); })[0];
@@ -1705,7 +1741,7 @@
         '<div class="preset-meta"><span class="sev-pill info">' + escapeHtml(packLabelOf(p.pack)) + '</span>' +
         (p.client ? ' <span>' + escapeHtml(p.client) + '</span>' : '') +
         (p.reviewNo ? ' · <span>' + escapeHtml(p.reviewNo) + '</span>' : '') +
-        (p.channel ? ' · <span>' + escapeHtml(CHANNEL_LABEL[p.channel] || p.channel) + '</span>' : '') +
+        (p.channel ? ' · <span>' + escapeHtml(chanLabel(p.channel)) + '</span>' : '') +
         (p.memo ? ' · <span>' + escapeHtml(p.memo) + '</span>' : '') + '</div></div>' +
         '<div class="preset-actions"><button type="button" class="btn btn-sm btn-accent" data-preset-load="' + escapeHtml(p.clientId) + '">불러오기</button>' +
         '<button type="button" class="btn btn-sm" data-preset-del="' + escapeHtml(p.clientId) + '">삭제</button></div></div>';
@@ -1720,7 +1756,7 @@
     var reviewNo = String(($('presetReviewNo') || {}).value || '').trim().slice(0, 60);
     var channel = ($('presetChannel') && $('presetChannel').value) || '';
     var memo = String(($('presetMemo') || {}).value || '').trim().slice(0, 200);
-    if (!name) name = (client || packLabelOf(pack)) + (channel ? ' · ' + (CHANNEL_LABEL[channel] || channel) : '');
+    if (!name) name = (client || packLabelOf(pack)) + (channel ? ' · ' + chanLabel(channel) : '');
     var ex = STORE.list('presets').filter(function (p) { return normKey(p.name) === normKey(name); })[0];
     var rec = { name: name, client: client, pack: pack, reviewNo: reviewNo, channel: channel, memo: memo };
     if (ex) rec.clientId = ex.clientId;
@@ -1734,12 +1770,12 @@
     if ($('clientName')) $('clientName').value = p.client || '';
     if ($('channelName')) $('channelName').value = p.channel || '';
     if ($('reviewNo')) $('reviewNo').value = p.reviewNo || '';
-    if (p.channel && CHANNEL_LABEL[p.channel]) setGuideChannel(p.channel);
+    if (p.channel && hasOwn(CHANNEL_LABEL, p.channel)) setGuideChannel(p.channel);
     updateChannelHint();
     var hint = $('activePresetHint');
     if (hint) {
       hint.hidden = false;
-      hint.innerHTML = '<b>적용 중:</b> ' + escapeHtml(p.name) + (p.client ? ' · ' + escapeHtml(p.client) : '') + (p.reviewNo ? ' · 심의필 ' + escapeHtml(p.reviewNo) : '') + (p.channel ? ' · ' + escapeHtml(CHANNEL_LABEL[p.channel] || p.channel) : '') + (p.memo ? ' · ' + escapeHtml(p.memo) : '');
+      hint.innerHTML = '<b>적용 중:</b> ' + escapeHtml(p.name) + (p.client ? ' · ' + escapeHtml(p.client) : '') + (p.reviewNo ? ' · 심의필 ' + escapeHtml(p.reviewNo) : '') + (p.channel ? ' · ' + escapeHtml(chanLabel(p.channel)) : '') + (p.memo ? ' · ' + escapeHtml(p.memo) : '');
     }
     if (editor.value.trim()) rescan(); else render();
     showToast('프리셋 "' + p.name + '"을 불러왔습니다.');
@@ -1764,8 +1800,10 @@
     if (!STORE) return null;
     var obj;
     try { obj = JSON.parse(String(txt || '')); } catch (e) { showToast('백업 파일을 읽을 수 없습니다. (JSON 형식 오류)'); return null; }
-    if (!obj || typeof obj !== 'object') { showToast('백업 파일 형식이 올바르지 않습니다.'); return null; }
-    var res = STORE.importBackup(obj);
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { showToast('백업 파일 형식이 올바르지 않습니다.'); return null; }
+    var res;
+    try { res = STORE.importBackup(obj); }
+    catch (e) { showToast('백업 파일을 처리하지 못했습니다. 형식과 크기를 확인하세요.'); return null; }
     renderHistory(); renderTerms(); renderPresets(); syncChecklistBoxes(); updateChecklistProgress();
     if (editor.value.trim()) rescan(); else render();
     showToast('백업을 가져왔습니다. (추가 ' + res.added + ' · 갱신 ' + res.updated + ' · 건너뜀 ' + res.skipped + ')');
@@ -1773,6 +1811,7 @@
   }
   function importBackupFile(file) {
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { showToast('백업 파일이 너무 큽니다. (최대 5MB)'); return; }
     var reader = new FileReader();
     reader.onload = function () { importBackupText(reader.result); };
     reader.onerror = function () { showToast('백업 파일을 읽지 못했습니다.'); };
@@ -1816,7 +1855,7 @@
       if ($('presetPack')) $('presetPack').value = state.pack;
       if ($('presetReviewNo')) $('presetReviewNo').value = ($('reviewNo') || {}).value || '';
       if ($('presetChannel')) $('presetChannel').value = currentChannel();
-      if ($('presetName') && !$('presetName').value) $('presetName').value = (($('clientName') || {}).value || packLabelOf(state.pack)) + (currentChannel() ? ' · ' + (CHANNEL_LABEL[currentChannel()] || currentChannel()) : '');
+      if ($('presetName') && !$('presetName').value) $('presetName').value = (($('clientName') || {}).value || packLabelOf(state.pack)) + (currentChannel() ? ' · ' + (chanLabel(currentChannel())) : '');
       showToast('현재 입력값을 프리셋 양식에 채웠습니다. 이름을 정하고 저장하세요.');
     });
     if ($('presetList')) $('presetList').addEventListener('click', function (e) {
@@ -1865,7 +1904,7 @@
       var ch = s.getAttribute('data-set-channel');
       if ($('channelName')) $('channelName').value = ch;
       updateChannelHint(); setGuideChannel(ch);
-      showToast('현재 채널을 ' + (CHANNEL_LABEL[ch] || ch) + '(으)로 설정했습니다.');
+      showToast('현재 채널을 ' + chanLabel(ch) + '(으)로 설정했습니다.');
     });
     if ($('channelName')) $('channelName').addEventListener('change', updateChannelHint);
 
@@ -1876,6 +1915,7 @@
       if (!t || t === 'history') renderHistory();
       if (!t || t === 'terms') { renderTerms(); if (t === 'terms' && reason !== 'clear' && editor.value.trim() && state.scanned) rescan(); }
       if (!t || t === 'presets') renderPresets();
+      if (!t && (reason === 'sync' || reason === 'clear' || reason === 'import')) { syncChecklistBoxes(); updateChecklistProgress(); }
       if (!t && reason === 'sync' && editor.value.trim() && state.scanned) rescan();   /* 다른 기기에서 규칙이 바뀌면 즉시 재검수 */
     });
   }
@@ -1887,14 +1927,18 @@
   function initFromQuery() {
     var q = '';
     try { q = window.location.search || ''; } catch (e) {}
-    var params = {};
+    var params = Object.create(null);
     q.replace(/^\?/, '').split('&').forEach(function (kv) {
       if (!kv) return;
       var p = kv.split('=');
-      try { params[decodeURIComponent(p[0])] = decodeURIComponent((p[1] || '').replace(/\+/g, ' ')); } catch (e) {}
+      try {
+        var k = decodeURIComponent(p[0]);
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+        params[k] = decodeURIComponent((p[1] || '').replace(/\+/g, ' '));
+      } catch (e) {}
     });
-    if (params.sample && SAMPLES[params.sample]) { loadSample(params.sample); return; }
-    if (params.pack && PACKS[params.pack]) { setPack(params.pack); }
+    if (params.sample && Object.prototype.hasOwnProperty.call(SAMPLES, params.sample)) { loadSample(params.sample); return; }
+    if (params.pack && Object.prototype.hasOwnProperty.call(PACKS, params.pack)) { setPack(params.pack); }
     var prefill = '';
     try { prefill = sessionStorage.getItem('adcheck_prefill') || ''; sessionStorage.removeItem('adcheck_prefill'); } catch (e) {}
     if (prefill && prefill.trim()) {
