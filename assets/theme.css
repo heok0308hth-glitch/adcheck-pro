@@ -161,3 +161,36 @@ mark.hl.active { outline: 1.5px solid var(--ink); outline-offset: 1px; }
 .faq-list summary::-webkit-details-marker { display: none; }
 .faq-list summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
 .faq-list details[open] summary::after { content: "−"; }
+
+/* ══════════ v4 작업공간·계정 — 교정지 테마 유지 (직각, 가는 선, 먹색·빨간 펜) ══════════ */
+.acct-badge, .sync-pill, .auth-note, .hist-item, .term-chip, .preset-item, .workspace-notice,
+.chk, .diff-col, .auth-form input, .hist-save input, .hist-tools input, .hist-tools select,
+.term-form input, .term-form select, .preset-form input, .preset-form select, .batch-tools input { border-radius: var(--radius); box-shadow: none; }
+.acct-badge.guest { background: var(--panel); color: var(--muted); border: 1px dashed var(--line); }
+.auth-tabs, .channel-tabs { border-bottom-color: var(--line); }
+.auth-tab.active, .channel-tab.active { border-bottom-color: var(--pen); color: var(--ink); }
+.auth-tab, .channel-tab { border-radius: 0; }
+.workspace-notice { background: var(--panel); }
+.hist-item { background: var(--panel); }
+.hist-item:hover { border-color: var(--ink); }
+.hist-title { font-family: var(--font); }
+.hist-tag { background: none; border: 1px solid var(--line-2); border-radius: 2px; }
+.preset-active { background: none; border-left: 3px solid var(--pen); }
+.ws-card .card-head { margin-bottom: 10px; }
+.diff-col { background: #fff; }
+.diff-colhead { background: none; border-bottom: 1px dashed var(--line); letter-spacing: 0.06em; }
+.diff-text del { background: rgba(194,54,31,0.08); }
+.diff-text ins { background: rgba(29,77,61,0.10); }
+.sync-pill { border-radius: 2px; }
+.sync-pill[data-state="synced"] { background: none; }
+.sync-pill[data-state="syncing"], .sync-pill[data-state="error"] { background: none; }
+.auth-success { border-radius: 0; background: none; }
+.auth-error { border-radius: 0; background: none; }
+.auth-note { background: none; border: 1px solid var(--line); border-left: 3px solid var(--ink); }
+.auth-form input, .hist-save input, .hist-tools input, .hist-tools select, .term-form input, .term-form select, .preset-form input, .preset-form select, .batch-tools input { background: #fff; }
+.chk input { accent-color: var(--ink); }
+.term-chip.block .term-kind { background: none; border: 1px solid var(--fatal); border-radius: 2px; }
+.term-chip.allow .term-kind { background: none; border: 1px solid var(--accent); border-radius: 2px; }
+.legal-hero h1 { font-family: var(--serif); font-weight: 700; letter-spacing: -0.04em; font-size: clamp(24px, 3.6vw, 34px); line-height: 1.25; margin: 0 0 6px; }
+.legal-hero .eyebrow { color: var(--pen); }
+.legal-toc a { border-radius: 2px; }

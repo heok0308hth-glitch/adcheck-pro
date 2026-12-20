@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.openai.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://*.googlesyndication.com https://adservice.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://pagead2.googlesyndication.com https://*.google.com https://*.doubleclick.net; connect-src 'self' https://api.openai.com https://generativelanguage.googleapis.com https://*.supabase.co wss://*.supabase.co https://pagead2.googlesyndication.com https://*.google.com https://*.doubleclick.net; frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AdCheck Pro — 의료·건강기능식품·화장품 광고 문구 무료 검수기 (가입 없음)</title>
@@ -48,17 +48,22 @@
         <a href="guide.html">금지표현 사전</a>
       </nav>
       <div class="top-spacer"></div>
-      <span class="privacy-pill" title="입력한 문구는 브라우저 밖으로 전송되지 않습니다."><span class="dot"></span>서버 전송 0 · 로그인 없음</span>
+      <span class="privacy-pill" title="입력한 문구는 브라우저 밖으로 전송되지 않습니다."><span class="dot"></span>문구 서버 전송 0</span>
+      <div class="acct-box" id="acctBox" aria-live="polite">
+        <span class="acct-badge guest" id="acctBadge"><span class="acct-dot" aria-hidden="true"></span>게스트</span>
+        <button type="button" class="btn btn-sm acct-btn" id="btnAuth">로그인 / 동기화</button>
+      </div>
     </div>
   </header>
 
   <main class="wrap" id="top">
     <section class="hero">
       <h1>게시 전 3초, 광고 문구 사전검수.</h1>
-      <p>병·의원, 화장품·뷰티, 건강기능식품 광고 문구를 가입 없이 브라우저에서 바로 점검합니다. 현행 조문과 제재 수준, 안전한 수정안(Diff)까지 함께 드리고 문구는 어디에도 전송되지 않습니다.</p>
+      <p>병·의원, 화장품·뷰티, 건강기능식품 광고 문구를 로그인 없이 브라우저에서 바로 점검합니다. 현행 조문과 제재 수준, 안전한 수정안(Diff)까지 함께 드리고 문구는 어디에도 전송되지 않습니다. <b>게스트</b>로 시작해 이력·커스텀 규칙·프리셋을 로컬에 쌓고, 원하면 로그인해 기기 간 동기화하세요.</p>
       <div class="hero-tags">
-        <span class="hero-tag">로그인·가입 없음</span>
-        <span class="hero-tag">무제한 무료 로컬 룰 엔진</span>
+        <span class="hero-tag">게스트 기본 · 로그인 없이 100% 사용</span>
+        <span class="hero-tag">선택 로그인 시 이력·규칙 클라우드 동기화</span>
+        <span class="hero-tag">무제한 무료 로컬 룰 엔진 331규칙</span>
         <span class="hero-tag">3업종 통합 · 원클릭 안전 치환</span>
         <span class="hero-tag">일괄 대량 검수(CSV) · 인쇄/PDF 리포트</span>
         <span class="hero-tag">조문 기준일 2026-12-19</span>
@@ -90,6 +95,16 @@
             <input type="text" id="clientName" maxlength="60" placeholder="기관·브랜드명 (선택, 리포트에 표시)" autocomplete="off">
             <input type="text" id="mediaName" maxlength="60" placeholder="매체·채널 (선택 예: 네이버 블로그)" autocomplete="off">
           </div>
+          <div class="meta-row meta-row-2">
+            <select id="channelName" aria-label="채널 선택 (톤 가이드 연동)">
+              <option value="">채널 선택 (톤 가이드 연동 · 선택)</option>
+              <option value="blog">네이버 블로그</option>
+              <option value="insta">인스타그램</option>
+              <option value="store">스마트스토어</option>
+              <option value="youtube">유튜브</option>
+            </select>
+            <input type="text" id="reviewNo" maxlength="60" placeholder="심의필 번호 (선택, 리포트에 표시)" autocomplete="off">
+          </div>
 
           <label for="editor" class="hint" style="display:block;margin-bottom:5px">검수할 광고 문구</label>
           <textarea id="editor" spellcheck="false" placeholder="여기에 광고 문구를 붙여넣으세요. (예: 국내 최고의 의료진이 100% 완치를 보장합니다…)" maxlength="20000"></textarea>
@@ -109,6 +124,7 @@
             <button type="button" class="btn btn-accent" id="btnApplyAll">전체 안전 치환</button>
             <button type="button" class="btn" id="btnUndo" disabled>되돌리기</button>
             <button type="button" class="btn" id="btnCopy">현재 문구 복사</button>
+            <button type="button" class="btn" id="btnSaveHistory">이력 저장</button>
             <button type="button" class="btn" id="btnDiff">수정 전/후 비교</button>
             <button type="button" class="btn" id="btnReport">리포트 미리보기 · PDF</button>
             <button type="button" class="btn" id="btnReset">초기화</button>
@@ -219,6 +235,205 @@
       </div>
     </div>
 
+    <!-- ══════════ 내 작업공간: 이력 · 커스텀 규칙 · 프리셋 (게스트 로컬 / 로그인 시 클라우드 동기화) ══════════ -->
+    <section class="section" id="workspace" aria-labelledby="workspaceTitle">
+      <h2 class="section-title" id="workspaceTitle">내 작업공간 <span class="workspace-sub">게스트 로컬 저장 · 로그인하면 클라우드 자동 병합</span></h2>
+      <div class="workspace-notice" id="workspaceNotice" role="status" data-state="guest">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="workspaceNoticeText">지금은 <b>게스트 모드</b>입니다. 이력·커스텀 규칙·프리셋은 이 브라우저에만 저장되며 외부로 전송되지 않습니다. 로그인하면 게스트 데이터가 클라우드로 자동 병합됩니다.</span>
+        <button type="button" class="btn btn-sm btn-accent" id="workspaceLoginBtn" data-open-auth="login">로그인 / 동기화</button>
+      </div>
+      <div class="workspace-grid">
+        <section class="card ws-card" id="historyCard" aria-labelledby="historyTitle">
+          <div class="card-head">
+            <h2 class="card-title" id="historyTitle"><span class="step-no">H</span>검수 이력함 <span class="hint" id="historyCount" style="font-weight:500"></span></h2>
+            <button type="button" class="btn btn-sm btn-primary" id="btnSaveHistory2">현재 결과 저장</button>
+          </div>
+          <div class="hist-save">
+            <input type="text" id="histMemo" maxlength="300" placeholder="메모 (선택 예: 12월 개원 이벤트 원고 1차)" autocomplete="off">
+            <input type="text" id="histTags" maxlength="200" placeholder="태그 (쉼표 구분 예: 임플란트, 이벤트)" autocomplete="off">
+          </div>
+          <div class="hist-tools">
+            <input type="search" id="histSearch" placeholder="제목·문구·메모·태그 검색" aria-label="이력 검색" autocomplete="off">
+            <select id="histPackFilter" aria-label="업종 필터">
+              <option value="all">전체 업종</option>
+              <option value="hospital">병·의원</option>
+              <option value="cosmetic">화장품·뷰티</option>
+              <option value="supplement">건강기능식품</option>
+            </select>
+            <select id="histGradeFilter" aria-label="위험도 필터">
+              <option value="all">전체 위험도</option>
+              <option value="fatal">치명 포함</option>
+              <option value="warn">주의 이상</option>
+              <option value="safe">안전(지적 없음)</option>
+            </select>
+          </div>
+          <div class="hist-list" id="historyList"></div>
+        </section>
+
+        <div class="ws-col">
+          <section class="card ws-card" id="termsCard" aria-labelledby="termsTitle">
+            <div class="card-head">
+              <h2 class="card-title" id="termsTitle"><span class="step-no">R</span>커스텀 규칙 · 허용어 <span class="hint" id="termCount" style="font-weight:500"></span></h2>
+              <span class="hint">기본 331규칙과 함께 실시간 적용</span>
+            </div>
+            <p class="section-lead">우리 병원·브랜드에서만 쓰는 <b>금칙어</b>와, 지적에서 빼고 싶은 <b>허용어(화이트리스트)</b>를 등록하세요. 기본 331규칙 위에 바로 더해지며, 비어 있으면 기본 엔진 그대로 동작합니다.</p>
+            <div class="term-form">
+              <select id="termKind" aria-label="규칙 종류">
+                <option value="block">금칙어 (지적)</option>
+                <option value="allow">허용어 (제외)</option>
+              </select>
+              <input type="text" id="termInput" maxlength="60" placeholder="단어·문구 (예: 원장님 추천, 100% 보장)" autocomplete="off">
+              <select id="termPack" aria-label="적용 업종">
+                <option value="all">모든 업종</option>
+                <option value="hospital">병·의원</option>
+                <option value="cosmetic">화장품·뷰티</option>
+                <option value="supplement">건강기능식품</option>
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="btnAddTerm">추가</button>
+            </div>
+            <div class="term-list" id="termList"></div>
+          </section>
+
+          <section class="card ws-card" id="presetsCard" aria-labelledby="presetsTitle">
+            <div class="card-head">
+              <h2 class="card-title" id="presetsTitle"><span class="step-no">P</span>브랜드 · 심의필 프리셋 <span class="hint" id="presetCount" style="font-weight:500"></span></h2>
+              <button type="button" class="btn btn-sm" id="btnPresetFill">현재 입력값 채우기</button>
+            </div>
+            <div class="preset-form">
+              <input type="text" id="presetName" maxlength="40" placeholder="프리셋 이름 (예: OO피부과 블로그)" autocomplete="off">
+              <input type="text" id="presetClient" maxlength="60" placeholder="기관·브랜드명" autocomplete="off">
+              <select id="presetPack" aria-label="업종">
+                <option value="hospital">병·의원</option>
+                <option value="cosmetic">화장품·뷰티</option>
+                <option value="supplement">건강기능식품</option>
+              </select>
+              <input type="text" id="presetReviewNo" maxlength="60" placeholder="심의필 번호 (예: 제2026-1234호)" autocomplete="off">
+              <select id="presetChannel" aria-label="기본 채널">
+                <option value="">채널 없음</option>
+                <option value="blog">네이버 블로그</option>
+                <option value="insta">인스타그램</option>
+                <option value="store">스마트스토어</option>
+                <option value="youtube">유튜브</option>
+              </select>
+              <input type="text" id="presetMemo" maxlength="200" placeholder="기본 채널 메모 (선택)" autocomplete="off">
+              <button type="button" class="btn btn-primary btn-sm" id="btnSavePreset">프리셋 저장</button>
+            </div>
+            <div class="preset-list" id="presetList"></div>
+            <p class="preset-active" id="activePresetHint" hidden></p>
+          </section>
+        </div>
+      </div>
+      <div class="data-tools" id="dataTools">
+        <b>데이터 관리</b>
+        <button type="button" class="btn btn-sm" id="btnBackupExport">JSON 백업 내보내기</button>
+        <label class="btn btn-sm" for="backupFile">JSON 백업 가져오기</label>
+        <input type="file" id="backupFile" accept="application/json,.json" hidden>
+        <button type="button" class="btn btn-sm btn-danger-ghost" id="btnGuestReset">게스트 초기화</button>
+        <span class="hint">백업 파일에는 이력·커스텀 규칙·프리셋·체크리스트가 담깁니다. 서버로 전송되지 않습니다.</span>
+      </div>
+    </section>
+
+    <!-- ══════════ 실전 플레이북: 업종별 체크리스트 · 채널별 톤 가이드 ══════════ -->
+    <section class="section" id="playbook" aria-labelledby="playbookTitle">
+      <h2 class="section-title" id="playbookTitle">실전 플레이북 <span class="workspace-sub">업종별 체크리스트 · 채널별 톤 가이드</span></h2>
+      <div class="playbook-grid">
+        <section class="card" id="checklistCard" aria-labelledby="checklistTitle">
+          <div class="card-head">
+            <h2 class="card-title" id="checklistTitle"><span class="step-no">✓</span>업종별 실전 체크리스트 <span class="hint" id="checklistPackLabel" style="font-weight:500"></span></h2>
+            <span class="hint" id="checklistProgress">0 / 0 확인</span>
+          </div>
+          <div class="checklist" data-check-pack="hospital">
+            <label class="chk"><input type="checkbox" id="chk-hospital-1" data-chk="hospital-1"><span>치료 효과를 단정하는 표현(완치·100%·재발 없음·평생 유지)을 뺐다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-hospital-2" data-chk="hospital-2"><span>환자 후기·체험단·카톡 후기·비포&amp;애프터 사진을 쓰지 않았다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-hospital-3" data-chk="hospital-3"><span>부작용·통증·흉터가 없다는 단정 표현을 쓰지 않았다(중요정보 누락·과장 주의).</span></label>
+            <label class="chk"><input type="checkbox" id="chk-hospital-4" data-chk="hospital-4"><span>최고·최초·유일·1위·타 병원 비교·비방 표현이 없다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-hospital-5" data-chk="hospital-5"><span>비급여 진료비 할인·면제·1+1·선착순·소개 사례금 등 환자 유인 문구가 없다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-hospital-6" data-chk="hospital-6"><span>TV 출연·수상·인증·전문가 추천을 이용한 광고가 아니다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-hospital-7" data-chk="hospital-7"><span>비급여 진료비용·환자 유의사항 등 필수 고지 정보를 빠뜨리지 않았다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-hospital-8" data-chk="hospital-8"><span>심의 대상 매체라면 사전심의를 받았고, 심의필 번호를 실제 내용과 같은 광고에 표시했다.</span></label>
+          </div>
+          <div class="checklist" data-check-pack="cosmetic" hidden>
+            <label class="chk"><input type="checkbox" id="chk-cosmetic-1" data-chk="cosmetic-1"><span>질병의 치료·완치(여드름 치료, 아토피 개선 등)를 표방하지 않았다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-cosmetic-2" data-chk="cosmetic-2"><span>기능성화장품 심사 범위를 넘는 효능(미백·주름개선·자외선차단 등)을 표방하지 않았다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-cosmetic-3" data-chk="cosmetic-3"><span>100%·천연·무첨가·무자극 같은 절대 표현에 실증 근거가 있다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-cosmetic-4" data-chk="cosmetic-4"><span>전문가·의사·병원 추천 표현, AI 가상 전문가 추천을 쓰지 않았다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-cosmetic-5" data-chk="cosmetic-5"><span>즉시·기간 단정 표현(3일 만에 하얗게 등)이 없다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-cosmetic-6" data-chk="cosmetic-6"><span>미끼성 할인(오늘만·선착순·반값)·과장 후기 표현이 없다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-cosmetic-7" data-chk="cosmetic-7"><span>표시·광고 내용을 뒷받침하는 실증 자료를 보관하고 있다.</span></label>
+          </div>
+          <div class="checklist" data-check-pack="supplement" hidden>
+            <label class="chk"><input type="checkbox" id="chk-supplement-1" data-chk="supplement-1"><span>질병의 예방·치료 효능(당뇨·암·혈압 등)을 표방하지 않았다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-supplement-2" data-chk="supplement-2"><span>의약품으로 오인시키는 표현(약 대신, 병원 안 가도 등)이 없다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-supplement-3" data-chk="supplement-3"><span>기간 내 감량·수치 정상화 같은 단정 표현이 없다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-supplement-4" data-chk="supplement-4"><span>기적·100% 효과·부작용 없음 같은 과장·최상급 표현이 없다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-supplement-5" data-chk="supplement-5"><span>식약처 인정 기능성 범위 안의 “~에 도움을 줄 수 있습니다” 표현을 유지했다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-supplement-6" data-chk="supplement-6"><span>체험담을 이용한 질병 치료·효능 암시가 없다.</span></label>
+            <label class="chk"><input type="checkbox" id="chk-supplement-7" data-chk="supplement-7"><span>표시·광고 사전심의 대상이라면 심의를 받았다.</span></label>
+          </div>
+          <button type="button" class="text-btn" id="btnChecklistReset">이 업종 체크 초기화</button>
+        </section>
+
+        <section class="card" id="channelCard" aria-labelledby="channelTitle">
+          <div class="card-head">
+            <h2 class="card-title" id="channelTitle"><span class="step-no">◎</span>채널별 톤 가이드 <span class="hint" id="channelActiveHint" style="font-weight:500"></span></h2>
+          </div>
+          <div class="channel-tabs" id="channelTabs" role="tablist" aria-label="채널 선택">
+            <button type="button" class="channel-tab active" data-channel="blog" role="tab" aria-selected="true">네이버 블로그</button>
+            <button type="button" class="channel-tab" data-channel="insta" role="tab" aria-selected="false">인스타그램</button>
+            <button type="button" class="channel-tab" data-channel="store" role="tab" aria-selected="false">스마트스토어</button>
+            <button type="button" class="channel-tab" data-channel="youtube" role="tab" aria-selected="false">유튜브</button>
+          </div>
+          <div class="channel-panels">
+            <div class="channel-panel active" data-channel-panel="blog">
+              <p class="tone-line"><b>톤</b> 정보형 · 차분한 설명체. “~에 도움을 줄 수 있어요”처럼 가능성과 기준을 함께 쓰는 문장이 안전합니다.</p>
+              <p class="tone-line"><b>추천 표현</b> “국내 최고” 대신 “~~ 분야 진료 경력 · 상담 시 자세히 안내”, “100% 완치” 대신 “개인차가 있어요 · 치료 계획 상담”.</p>
+              <p class="tone-line"><b>주의</b> 제목·소제목·해시태그도 그대로 광고 문구로 검수됩니다. 체험단·협찬 표시를 빠뜨리지 마세요.</p>
+              <ul class="tone-list">
+                <li>본문 상단 또는 하단에 협찬·광고 여부를 표시했나요?</li>
+                <li>환자 후기·체험단·비포&amp;애프터 사진을 쓰지 않았나요?</li>
+                <li>링크 미리보기·대표 이미지 속 문구도 확인했나요?</li>
+              </ul>
+              <button type="button" class="text-btn tone-set" data-set-channel="blog">이 채널을 현재 채널로 설정</button>
+            </div>
+            <div class="channel-panel" data-channel-panel="insta">
+              <p class="tone-line"><b>톤</b> 감성형 · 짧은 카피 + 안전한 경험 톤. 문장부호·줄바꿈으로 끊어 써도 같은 규정이 적용됩니다.</p>
+              <p class="tone-line"><b>추천 표현</b> “오늘의 루틴으로 가볍게 시작해 보세요”, “피부 컨디셔닝에 도움을 줄 수 있어요”.</p>
+              <p class="tone-line"><b>주의</b> #완치 #부작용없음 #100프로 같은 금지어 해시태그와 스토리·릴스 자막도 검수 대상입니다.</p>
+              <ul class="tone-list">
+                <li>해시태그·프로필 링크 문구까지 검수했나요?</li>
+                <li>스토리·릴스 자막·고정 댓글에 금지 표현이 없나요?</li>
+                <li>협찬·광고 글은 #광고 등으로 표시했나요?</li>
+              </ul>
+              <button type="button" class="text-btn tone-set" data-set-channel="insta">이 채널을 현재 채널로 설정</button>
+            </div>
+            <div class="channel-panel" data-channel-panel="store">
+              <p class="tone-line"><b>톤</b> 정보형 + 감성형 병행. 상품명·옵션명·상세페이지·이미지 속 문구까지 모두 광고입니다.</p>
+              <p class="tone-line"><b>추천 표현</b> 식약처 인정 기능성 범위의 문구를 그대로 쓰고, 성분·용량·섭취 방법을 사실대로 적습니다.</p>
+              <p class="tone-line"><b>주의</b> “1+1 · 오늘만 · 선착순” 미끼 문구, “약 대신 · 병원 안 가도” 같은 의약품 오인 표현은 금지입니다.</p>
+              <ul class="tone-list">
+                <li>상품명·옵션명을 “일괄 검수”로 한 번에 점검했나요?</li>
+                <li>이미지 속 문구를 텍스트로 옮겨 검수했나요?</li>
+                <li>인증·수상·후기 배지가 실증 가능한 내용인가요?</li>
+              </ul>
+              <button type="button" class="text-btn tone-set" data-set-channel="store">이 채널을 현재 채널로 설정</button>
+            </div>
+            <div class="channel-panel" data-channel-panel="youtube">
+              <p class="tone-line"><b>톤</b> 영상 제목·썸네일·자막·설명란·고정 댓글 모두 광고 문구입니다. 정보성 톤으로 출처를 함께 제시하세요.</p>
+              <p class="tone-line"><b>추천 표현</b> “전문의가 알려주는 ~~ 바로 알기”, “진료 전에 알아 두면 좋은 기준”.</p>
+              <p class="tone-line"><b>주의</b> 전후 영상·체험담·과장 표현은 금지이고, 방송 광고는 의료법 제56조 제3항으로 별도 금지됩니다.</p>
+              <ul class="tone-list">
+                <li>제목·썸네일 문구를 검수했나요?</li>
+                <li>경제적 이해관계(광고·협찬) 표시를 했나요?</li>
+                <li>자막·설명란에 금지 표현이 없나요?</li>
+              </ul>
+              <button type="button" class="text-btn tone-set" data-set-channel="youtube">이 채널을 현재 채널로 설정</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
     <!-- ══════════ 업종별 전용 페이지 ══════════ -->
     <section class="section" id="packs">
       <h2 class="section-title">업종별 전용 가이드</h2>
@@ -236,13 +451,27 @@
         <h2 class="card-title" id="batchTitle"><span class="step-no">B</span>일괄 대량 검수 <span class="hint" style="font-weight:500">대행사·마케터용</span></h2>
         <span class="hint">현재 선택한 업종 팩으로 최대 500건을 한 번에 검수합니다</span>
       </div>
-      <p class="section-lead">광고 문구·상품명을 한 줄에 하나씩 붙여넣으세요. 첫 열에 이름을 쓰고 쉼표로 구분하면 CSV처럼 <code>이름,문구</code> 형식도 인식합니다. 위험도 순으로 정렬되고 CSV 다운로드·인쇄 리포트로 내보낼 수 있습니다.</p>
+      <p class="section-lead">광고 문구·상품명을 한 줄에 하나씩 붙여넣거나 <b>CSV 파일을 업로드</b>하세요. 첫 열에 이름을 쓰고 쉼표로 구분하면 CSV처럼 <code>이름,문구</code> 형식도 인식합니다. 위험도 순으로 정렬되고 필터·검색·CSV 다운로드·인쇄 리포트로 내보낼 수 있습니다. 커스텀 금칙어·허용어도 함께 적용됩니다.</p>
       <textarea id="batchInput" class="batch-input" spellcheck="false" placeholder="예)&#10;임플란트 배너,12월 개원 이벤트! 임플란트 1+1 오늘만 40% 할인!&#10;국내 최고 의료진이 100% 완치를 보장합니다&#10;시술 후 주의사항과 부작용 가능성을 충분히 설명드립니다"></textarea>
+      <div class="batch-upload">
+        <label class="btn btn-sm" for="batchFile">CSV 파일 업로드</label>
+        <input type="file" id="batchFile" accept=".csv,text/csv" hidden>
+        <span class="hint">UTF-8 / EUC-KR CSV · 머리글(이름·문구 등)이 있으면 자동으로 건너뜁니다 · 최대 500건</span>
+      </div>
       <div class="toolbar">
         <button type="button" class="btn btn-primary" id="btnBatch">일괄 검수 실행</button>
         <button type="button" class="btn btn-accent" id="btnBatchSample">샘플 8줄 불러오기</button>
         <button type="button" class="btn" id="btnBatchCsv">CSV 다운로드</button>
         <button type="button" class="btn" id="btnBatchPrint">인쇄 리포트</button>
+      </div>
+      <div class="batch-tools" id="batchTools">
+        <div class="batch-filters" id="batchFilters" role="group" aria-label="일괄 결과 필터">
+          <button type="button" class="filter-btn active" data-bfilter="all">전체</button>
+          <button type="button" class="filter-btn" data-bfilter="fatal">치명 포함</button>
+          <button type="button" class="filter-btn" data-bfilter="warn">주의 이상</button>
+          <button type="button" class="filter-btn" data-bfilter="safe">안전</button>
+        </div>
+        <input type="search" id="batchSearch" placeholder="이름·문구 검색" aria-label="일괄 결과 검색" autocomplete="off">
       </div>
       <div class="batch-summary" id="batchSummary" aria-live="polite"></div>
       <div class="batch-table-wrap" id="batchTable"></div>
@@ -344,11 +573,22 @@
   <footer class="site-foot">
     <div class="wrap">
       <b>AdCheck Pro</b>는 게시 전 위험 요소를 미리 확인하기 위한 <b>사전 참고용 자동 진단 도구</b>이며, 법률 자문이나 의료광고 자율심의기구의 사전심의를 대체하지 않습니다. 검수 결과의 최종 판단과 게재 책임은 게시자에게 있습니다.<br>
-      이 사이트는 정적 사이트로 동작하며 입력 문구를 서버로 전송하지 않습니다. (BYOK 사용 시에만 사용자가 지정한 AI 제공자 API로 직접 전송) · 법령 기준일 2026-12-19 · 외부 추적 코드 없음<br>
-      <span class="foot-links"><a href="hospital.html">병·의원</a> · <a href="supplement.html">건강기능식품</a> · <a href="cosmetic.html">화장품</a> · <a href="guide.html">금지표현 사전</a> · <a href="#pricing">사람 검수</a></span>
+      이 사이트는 정적 사이트로 동작하며 입력 문구를 서버로 전송하지 않습니다. (BYOK 사용 시에만 사용자가 지정한 AI 제공자 API로 직접 전송 · 클라우드 로그인을 선택한 경우에만 이력·설정을 계정에 동기화) · 법령 기준일 2026-12-19 · 외부 추적 코드 없음<br>
+      <span class="foot-links"><a href="hospital.html">병·의원</a> · <a href="supplement.html">건강기능식품</a> · <a href="cosmetic.html">화장품</a> · <a href="guide.html">금지표현 사전</a> · <a href="#pricing">사람 검수</a> · <a href="privacy.html">개인정보처리방침</a> · <a href="terms.html">이용약관</a></span>
     </div>
   </footer>
   <aside class="ad-slot" data-ad-slot="bottom" hidden aria-hidden="true"></aside>
+</div>
+
+<!-- 로그인 · 클라우드 동기화 모달 -->
+<div class="modal-overlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+  <div class="modal auth-modal">
+    <div class="modal-bar">
+      <strong id="authModalTitle">로그인 · 클라우드 동기화</strong>
+      <div class="modal-actions"><button type="button" class="btn btn-sm" id="authClose">닫기</button></div>
+    </div>
+    <div class="modal-body" id="authBody"></div>
+  </div>
 </div>
 
 <!-- 리포트 미리보기 모달 -->
@@ -376,8 +616,10 @@
 <script src="assets/rules-cosmetic.js"></script>
 <script src="assets/rules-supplement.js"></script>
 <script src="assets/rules-v3x.js"></script>
-<script src="assets/app.js"></script>
+<script src="assets/store.js"></script>
 <script src="assets/site-config.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/cloud.js"></script>
 <script src="assets/ads-config.js"></script>
 <script src="assets/site.js"></script>
 </body>

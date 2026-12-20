@@ -60,11 +60,13 @@
     filter: 'all',
     scanTimeMs: 0,
     scanned: false,
-    lastScanAt: null
+    lastScanAt: null,
+    allowSuppressed: 0
   };
 
   var $ = function (id) { return document.getElementById(id); };
   var editor = $('editor');
+  var STORE = window.ADCHECK_STORE || null;
 
   /* ── 유틸 ───────────────────────────────── */
   function escapeHtml(s) {
@@ -162,6 +164,60 @@
     });
     return list;
   }
+  /* 저장된 커스텀 규칙(금칙어·허용어) + 입력칸 금칙어를 엔진 결과 위에 적용한다.
+     규칙이 비어 있으면 엔진 결과를 그대로 돌려준다(기본 331규칙 정확도·성능 불변). */
+  function getSavedTerms(kind, pack) {
+    if (!STORE || typeof STORE.activeTerms !== 'function') return [];
+    try { return STORE.activeTerms(kind, pack) || []; } catch (e) { return []; }
+  }
+  function normKey(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
+  function addCustomFindings(text, pack, out, includeInput) {
+    var custom = includeInput === false ? [] : parseCustomWords().slice();
+    var saved = getSavedTerms('block', pack);
+    for (var si = 0; si < saved.length; si++) {
+      var w = String(saved[si] || '').trim();
+      if (w && custom.indexOf(w) < 0) custom.push(w);
+    }
+    var allow = getSavedTerms('allow', pack);
+    var allowSupp = 0;
+    if (custom.length || allow.length) {
+      for (var ci = 0; ci < custom.length; ci++) {
+        var word = custom[ci];
+        if (!word || word.length < 1) continue;
+        var cre = new RegExp(escapeReg(word), 'gi'), cm, cg = 0;
+        while ((cm = cre.exec(text)) !== null) {
+          if (++cg > 100) break;
+          if (cm[0].length === 0) { cre.lastIndex++; continue; }
+          var s0 = cm.index, e0 = s0 + cm[0].length, clash = false;
+          for (var k = 0; k < out.length; k++) if (out[k].start >= 0 && s0 < out[k].end && out[k].start < e0) { clash = true; break; }
+          if (clash) continue;
+          out.push(makeFinding({
+            id: 'CUSTOM-' + (ci + 1), cat: '커스텀 금칙어', sev: 'warn',
+            title: '커스텀 금칙어: ' + word, law: '사내 금칙어 기준(사용자 지정)',
+            guide: '사용자가 지정한 금칙어입니다. 다른 표현으로 바꾸거나 삭제하세요.', suggest: []
+          }, cm, s0, e0));
+        }
+      }
+      if (allow.length) {
+        var allowKeys = allow.map(normKey).filter(Boolean);
+        if (allowKeys.length) {
+          var keptAllow = [];
+          for (var oi = 0; oi < out.length; oi++) {
+            var f = out[oi];
+            if (f.isMissing) { keptAllow.push(f); continue; }
+            var mk = normKey(f.match), hit = false;
+            for (var ai = 0; ai < allowKeys.length; ai++) {
+              var ak = allowKeys[ai];
+              if (ak && (mk === ak || mk.indexOf(ak) >= 0 || ak.indexOf(mk) >= 0)) { hit = true; break; }
+            }
+            if (hit) allowSupp++; else keptAllow.push(f);
+          }
+          out = keptAllow;
+        }
+      }
+    }
+    return { findings: out, allowSuppressed: allowSupp };
+  }
   function scanText(text, pack) {
     if (!ENGINE) return stableKeys(legacyScanText(text, pack));
     var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -174,24 +230,9 @@
     state.suppressed = res.suppressed;      /* 부정문·인용·예외로 걸러낸 항목(투명성 표시용) */
     state.truncated = res.truncated;        /* 400건 상한에 걸린 규칙 */
     state.reviewed = res.reviewed;          /* 심의필 번호가 있는 문구 */
-    // 커스텀 금칙어(원문 기준, 이미 잡힌 범위와 겹치면 제외)
-    var custom = parseCustomWords();
-    for (var ci = 0; ci < custom.length; ci++) {
-      var word = custom[ci];
-      var cre = new RegExp(escapeReg(word), 'gi'), cm, cg = 0;
-      while ((cm = cre.exec(text)) !== null) {
-        if (++cg > 100) break;
-        if (cm[0].length === 0) { cre.lastIndex++; continue; }
-        var s0 = cm.index, e0 = s0 + cm[0].length, clash = false;
-        for (var k = 0; k < out.length; k++) if (out[k].start >= 0 && s0 < out[k].end && out[k].start < e0) { clash = true; break; }
-        if (clash) continue;
-        out.push(makeFinding({
-          id: 'CUSTOM-' + (ci + 1), cat: '커스텀 금칙어', sev: 'warn',
-          title: '커스텀 금칙어: ' + word, law: '사내 금칙어 기준(사용자 지정)',
-          guide: '사용자가 지정한 금칙어입니다. 다른 표현으로 바꾸거나 삭제하세요.', suggest: []
-        }, cm, s0, e0));
-      }
-    }
+    var comb = addCustomFindings(text, pack, out);
+    out = comb.findings;
+    state.allowSuppressed = comb.allowSuppressed;
     out.sort(function (a, b) { return (a.start < 0 ? 1e9 : a.start) - (b.start < 0 ? 1e9 : b.start); });
     state.scanTimeMs = Math.max(0.1, ((window.performance && performance.now) ? performance.now() : Date.now()) - t0);
     return stableKeys(out);
@@ -336,6 +377,7 @@
       }
     }
     if (state.reviewed && !finding.isMissing && !window.confirm('심의필 번호가 있는 문구입니다. 심의 받은 내용과 달라지면 의료법 제56조 제2항 제11호 위반이 될 수 있어 다시 심의가 필요합니다. 그래도 고칠까요?')) return;
+    if (!state.baselineText) state.baselineText = text;
     pushUndo();
     var newText;
     if (finding.isMissing) {
@@ -354,6 +396,9 @@
     }
     var kept = preserveReviewMarks(text, newText);
     if (kept.added) newText = kept.text;
+    /* 수정안 적용 직후 원문 대비 변경점을 나란히 볼 수 있게 비교 패널을 연다 */
+    var dp = $('diffPanel');
+    if (dp && !dp.classList.contains('open')) dp.classList.add('open');
     setEditorValue(newText);
     rescan();          /* AI 결과는 지우지 않고 rescan 안에서 위치만 다시 찾는다 */
     showToast(kept.added ? '안전 문구를 적용했습니다. 내용이 바뀌어 기존 심의필 번호는 지웠습니다. 재심의 후 새 번호를 넣으세요.' : ('안전 문구를 적용했습니다' + (idx > 0 ? ' (' + (idx + 1) + '번째 제안)' : '')));
@@ -366,6 +411,7 @@
     if (state.reviewed && !window.confirm('심의필 번호가 있는 문구입니다. 일괄 수정하면 심의 받은 내용과 달라져 다시 심의가 필요합니다. 계속할까요?')) return;
     var res = ENGINE.applyAll(text, state.pack, RULES);
     if (!res.applied) { showToast('자동 치환할 치명·주의 항목이 없습니다.'); return; }
+    if (!state.baselineText) state.baselineText = text;
     pushUndo();
     var keptAll = preserveReviewMarks(text, res.text);
     var outText = keptAll.added ? keptAll.text : res.text;
@@ -467,6 +513,7 @@
     $('scoreMeta').textContent = state.scanned
       ? ('로컬 규칙 ' + packRuleCount(state.pack) + '개 · ' + state.scanTimeMs.toFixed(1) + 'ms' + (state.lastScanAt ? ' · ' + state.lastScanAt : '') +
          (state.suppressed && state.suppressed.length ? ' · 문맥 제외 ' + state.suppressed.length + '건' : '') +
+         (state.allowSuppressed ? ' · 허용어 제외 ' + state.allowSuppressed + '건' : '') +
          (state.truncated && state.truncated.length ? ' · 상한 도달 ' + state.truncated.length + '규칙' : ''))
       : '대기 중';
   }
@@ -633,16 +680,25 @@
     if (!panel.classList.contains('open')) return;
     var base = state.baselineText, cur = editor.value;
     var body = $('diffBody'), sum = $('diffSummary');
-    if (!base && !cur) { body.innerHTML = '<span class="hint">비교할 문구가 없습니다.</span>'; sum.textContent = ''; return; }
-    if (base === cur) { body.innerHTML = '<span class="hint">아직 수정된 내용이 없습니다. 수정안을 적용하면 여기에 전/후 차이가 표시됩니다.</span>'; sum.textContent = '변경 없음'; return; }
-    if (!base) { body.innerHTML = '<span class="hint">기준 문구가 없습니다. 검수하기를 먼저 실행하세요.</span>'; sum.textContent = ''; return; }
+    var appliedHtml = '';
+    if (state.applied.length) {
+      appliedHtml = '<div class="diff-applied"><b>적용한 수정 ' + state.applied.length + '건</b><ul>';
+      state.applied.slice(-8).forEach(function (a) {
+        appliedHtml += '<li><del>' + escapeHtml(a.before) + '</del> → <ins>' + escapeHtml(a.after) + '</ins></li>';
+      });
+      appliedHtml += '</ul></div>';
+    }
+    if (!base && !cur) { body.innerHTML = '<span class="hint">비교할 문구가 없습니다.</span>' + appliedHtml; sum.textContent = ''; return; }
+    if (base === cur) { body.innerHTML = '<span class="hint">아직 수정된 내용이 없습니다. 수정안을 적용하면 여기에 원문과 수정안이 나란히 표시됩니다.</span>' + appliedHtml; sum.textContent = '변경 없음'; return; }
+    if (!base) { body.innerHTML = '<span class="hint">기준 문구가 없습니다. 검수하기를 먼저 실행하세요.</span>' + appliedHtml; sum.textContent = ''; return; }
     var d = diffTokens(base, cur);
-    var del = 0, ins = 0, html = '', curType = null, buf = '';
+    var del = 0, ins = 0, left = '', right = '', curType = null, buf = '';
     function flush() {
       if (!buf) return;
-      if (curType === 'del') html += '<del>' + escapeHtml(buf) + '</del>';
-      else if (curType === 'ins') html += '<ins>' + escapeHtml(buf) + '</ins>';
-      else html += escapeHtml(buf);
+      var t = escapeHtml(buf);
+      if (curType === 'del') left += '<del>' + t + '</del>';
+      else if (curType === 'ins') right += '<ins>' + t + '</ins>';
+      else { left += t; right += t; }
       buf = '';
     }
     for (var k = 0; k < d.ops.length; k++) {
@@ -652,7 +708,10 @@
       buf += op.v;
     }
     flush();
-    body.innerHTML = html + (d.truncated ? '<div class="hint" style="margin-top:8px">(문구가 길어 앞부분 기준으로 비교했습니다)</div>' : '');
+    body.innerHTML = '<div class="diff-cols">' +
+      '<div class="diff-col"><div class="diff-colhead">원문</div><div class="diff-text">' + left + '</div></div>' +
+      '<div class="diff-col"><div class="diff-colhead">수정안</div><div class="diff-text">' + right + '</div></div></div>' +
+      (d.truncated ? '<div class="hint" style="margin-top:8px">(문구가 길어 앞부분 기준으로 비교했습니다)</div>' : '') + appliedHtml;
     sum.textContent = '삭제 ' + del + '개 · 추가 ' + ins + '개 토큰' + (state.applied.length ? ' · 적용 수정 ' + state.applied.length + '건' : '');
   }
 
@@ -707,6 +766,7 @@
     });
     box.innerHTML = html;
     $('packDesc').textContent = PACKS[state.pack].desc + ' · 적용 규칙 ' + packRuleCount(state.pack) + '개';
+    updateChecklistVisibility();
   }
   function setPack(pack, opts) {
     if (!PACKS[pack]) return;
@@ -730,6 +790,7 @@
     state.undoStack = [];
     state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
     clearAiResult();
+    var dpp = $('diffPanel'); if (dpp) dpp.classList.remove('open');
     editor.value = s.text;
     state.baselineText = s.text;
     state.filter = 'all';
@@ -743,12 +804,16 @@
     editor.value = '';
     state.findings = []; state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
     state.dismissed = {}; state.selectedKey = null; state.baselineText = '';
-    state.applied = []; state.undoStack = []; state.scanned = false; state.lastScanAt = null;
+    state.applied = []; state.undoStack = []; state.scanned = false; state.lastScanAt = null; state.allowSuppressed = 0;
     $('customWords').value = '';
     $('clientName').value = ''; $('mediaName').value = '';
+    if ($('channelName')) $('channelName').value = '';
+    if ($('reviewNo')) $('reviewNo').value = '';
+    var dp = $('diffPanel'); if (dp) dp.classList.remove('open');
     clearAiResult();
     $('aiStatus').textContent = '';
     render();
+    updateChannelHint();
     showToast('초기화했습니다.');
   }
 
@@ -1000,6 +1065,8 @@
     html += '<div><span>업종 팩</span><b>' + escapeHtml(PACKS[state.pack].label) + '</b></div>';
     html += '<div><span>기관·브랜드</span><b>' + (client ? escapeHtml(client) : '—') + '</b></div>';
     html += '<div><span>매체·채널</span><b>' + (media ? escapeHtml(media) : '—') + '</b></div>';
+    html += '<div><span>채널</span><b>' + (CHANNEL_LABEL[currentChannel()] ? escapeHtml(CHANNEL_LABEL[currentChannel()]) : '—') + '</b></div>';
+    html += '<div><span>심의필 번호</span><b>' + (($('reviewNo') && $('reviewNo').value.trim()) ? escapeHtml($('reviewNo').value.trim()) : '—') + '</b></div>';
     html += '</div>';
     html += '<div class="r-score"><div><div class="r-score-num">' + score + '</div><div class="r-score-label">위험도 / 100</div></div>';
     html += '<div><div class="r-grade" style="color:' + g.color + '">' + g.label + '</div>';
@@ -1219,7 +1286,7 @@
     '예약 변경은 진료일 전날까지 전화로 부탁드립니다',
     '100% 完治 보장 — 無부작용 시술'
   ].join('\n');
-  var batchState = { rows: [], ms: 0, pack: null, at: '' };
+  var batchState = { rows: [], ms: 0, pack: null, at: '', filter: 'all', query: '' };
   function batchParse(raw) {
     var lines = String(raw || '').split(/\r?\n/), out = [];
     for (var i = 0; i < lines.length; i++) {
@@ -1238,6 +1305,55 @@
     }
     return out;
   }
+  /* CSV 파일 파서 — 따옴표·쉼표·줄바꿈이 들어간 셀 지원, 머리글이 있으면 자동 인식 */
+  function parseCsvRows(textIn) {
+    var s = String(textIn || '').replace(/^\uFEFF/, '');
+    var firstLine = s.split(/\r?\n/)[0] || '';
+    var delim = ',';
+    if (firstLine.indexOf('\t') >= 0 && firstLine.split('\t').length > firstLine.split(',').length) delim = '\t';
+    var rows = [], row = [], cur = '', inQ = false;
+    for (var i = 0; i < s.length; i++) {
+      var ch = s[i];
+      if (inQ) {
+        if (ch === '"') { if (s[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+        else cur += ch;
+      } else if (ch === '"' && cur === '') inQ = true;
+      else if (ch === delim) { row.push(cur); cur = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && s[i + 1] === '\n') i++;
+        row.push(cur); cur = '';
+        if (row.length > 1 || String(row[0]).trim()) rows.push(row);
+        row = [];
+      } else cur += ch;
+    }
+    if (cur !== '' || row.length) { row.push(cur); if (row.length > 1 || String(row[0]).trim()) rows.push(row); }
+    return rows;
+  }
+  function csvToBatchItems(textIn) {
+    var rows = parseCsvRows(textIn);
+    if (!rows.length) return [];
+    var header = rows[0].map(function (c) { return String(c || '').trim().toLowerCase(); });
+    var nameIdx = -1, textIdx = -1, skipHeader = false, i;
+    for (i = 0; i < header.length; i++) {
+      var h = header[i];
+      if (nameIdx < 0 && /^(이름|name|제목|title|라인|상품명)$/.test(h)) { nameIdx = i; skipHeader = true; }
+      if (textIdx < 0 && /^(문구|내용|text|원문|카피|copy|문장|광고문구)$/.test(h)) { textIdx = i; skipHeader = true; }
+    }
+    if (skipHeader) rows = rows.slice(1);
+    var out = [];
+    for (i = 0; i < rows.length; i++) {
+      var cells = rows[i].map(function (c) { return String(c || '').replace(/\s+/g, ' ').trim(); });
+      if (!cells.join('').trim()) continue;
+      var name = '', txt = '';
+      if (textIdx >= 0) { txt = cells[textIdx] || ''; name = nameIdx >= 0 ? (cells[nameIdx] || '') : ''; }
+      else if (cells.length >= 2) { name = cells[0]; txt = cells.slice(1).filter(Boolean).join(' '); }
+      else txt = cells[0] || '';
+      if (!txt) continue;
+      out.push({ name: name || ('#' + (out.length + 1)), text: txt.slice(0, 20000) });
+      if (out.length >= 500) break;
+    }
+    return out;
+  }
   function scoreFindings(findings) {
     var prod = 1, perRule = {}, active = findings.filter(function (f) { return !f.isMissing; });
     for (var i = 0; i < active.length; i++) {
@@ -1249,17 +1365,21 @@
     if (active.length && score < 1) score = 1;
     return Math.max(0, Math.min(100, score));
   }
-  function runBatch() {
+  function runBatch(itemsOverride) {
     var raw = $('batchInput') ? $('batchInput').value : '';
-    var items = batchParse(raw);
+    var items = Array.isArray(itemsOverride) && itemsOverride.length ? itemsOverride : batchParse(raw);
     var sum = $('batchSummary'), table = $('batchTable');
     if (!items.length) { if (sum) sum.textContent = '검수할 문구를 한 줄에 하나씩 입력하세요 (또는 이름,문구 순서의 CSV).'; if (table) table.innerHTML = ''; batchState.rows = []; return; }
     var pack = state.pack;
     var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
     var rows = [];
     for (var i = 0; i < items.length; i++) {
-      var res = ENGINE ? ENGINE.scan(items[i].text, pack, RULES) : { findings: [] };
-      var fs = res.findings || [];
+      var fs = [];
+      if (ENGINE) {
+        var res = ENGINE.scan(items[i].text, pack, RULES);
+        fs = (res.findings || []).map(function (f) { f.source = 'local'; f.append = f.append || null; return f; });
+      }
+      fs = addCustomFindings(items[i].text, pack, fs, false).findings;   /* 저장된 커스텀 금칙어·허용어도 일괄 적용 */
       var hits = fs.filter(function (f) { return !f.isMissing && (f.sev === 'fatal' || f.sev === 'warn'); });
       var cnt = { fatal: 0, warn: 0, info: 0 };
       fs.forEach(function (f) { if (!f.isMissing && cnt[f.sev] !== undefined) cnt[f.sev]++; });
@@ -1269,21 +1389,36 @@
     }
     var ms = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
     rows.sort(function (a, b) { return b.score - a.score || b.cnt.fatal - a.cnt.fatal || a.idx - b.idx; });
-    batchState = { rows: rows, ms: ms, pack: pack, at: nowLabel() };
+    batchState = { rows: rows, ms: ms, pack: pack, at: nowLabel(), filter: 'all', query: '' };
+    if ($('batchSearch')) $('batchSearch').value = '';
+    var bf = $('batchFilters');
+    if (bf) { var fb = bf.querySelectorAll('.filter-btn'); for (var q = 0; q < fb.length; q++) fb[q].classList.toggle('active', fb[q].getAttribute('data-bfilter') === 'all'); }
     renderBatch();
+  }
+  function batchFilteredRows() {
+    var f = batchState.filter || 'all', q = normKey(batchState.query || '');
+    return batchState.rows.filter(function (r) {
+      if (f === 'fatal' && !(r.cnt.fatal > 0)) return false;
+      if (f === 'warn' && !(r.hits.length > 0)) return false;
+      if (f === 'safe' && r.hits.length > 0) return false;
+      if (q && normKey(r.name + ' ' + r.text).indexOf(q) < 0) return false;
+      return true;
+    });
   }
   function renderBatch() {
     var rows = batchState.rows, table = $('batchTable'), sum = $('batchSummary');
     if (!table) return;
     if (!rows.length) { table.innerHTML = ''; if (sum) sum.textContent = ''; return; }
+    var shown = batchFilteredRows();
     var risky = rows.filter(function (r) { return r.hits.length > 0; }).length;
     var fatalN = rows.filter(function (r) { return r.cnt.fatal > 0; }).length;
-    if (sum) sum.textContent = rows.length + '건 검수 · ' + batchState.ms.toFixed(1) + 'ms (건당 ' + (batchState.ms / rows.length).toFixed(2) + 'ms) · 위반 소지 ' + risky + '건(치명 포함 ' + fatalN + '건) · 위험도 순 정렬 · ' + (PACKS[batchState.pack] ? PACKS[batchState.pack].label : batchState.pack) + ' 팩';
-    var h = '<table class="batch-table"><thead><tr><th>#</th><th>이름/라인</th><th>위험도</th><th>등급</th><th>치명</th><th>주의</th><th>주요 지적</th><th></th></tr></thead><tbody>';
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i];
+    if (sum) sum.textContent = rows.length + '건 검수 · ' + batchState.ms.toFixed(1) + 'ms (건당 ' + (batchState.ms / rows.length).toFixed(2) + 'ms) · 위반 소지 ' + risky + '건(치명 포함 ' + fatalN + '건) · 위험도 순 정렬 · ' + (PACKS[batchState.pack] ? PACKS[batchState.pack].label : batchState.pack) + ' 팩' + (shown.length !== rows.length ? ' · 필터 표시 ' + shown.length + '건' : '');
+    if (!shown.length) { table.innerHTML = '<div class="hint" style="padding:10px 2px">조건에 맞는 일괄 검수 결과가 없습니다.</div>'; return; }
+    var h = '<table class="batch-table"><thead><tr><th>#</th><th>이름/라인</th><th>위험도</th><th>등급</th><th>치명</th><th>주의</th><th>권장</th><th>주요 지적</th><th></th></tr></thead><tbody>';
+    for (var i = 0; i < shown.length; i++) {
+      var r = shown[i];
       h += '<tr class="' + (r.cnt.fatal ? 'row-fatal' : (r.hits.length ? 'row-warn' : 'row-safe')) + '"><td>' + (i + 1) + '</td><td><div class="b-name">' + escapeHtml(r.name) + '</div><div class="b-text">' + escapeHtml(r.text.slice(0, 90)) + (r.text.length > 90 ? '…' : '') + '</div></td>';
-      h += '<td class="b-score">' + r.score + '</td><td>' + escapeHtml(r.grade.label) + '</td><td>' + r.cnt.fatal + '</td><td>' + r.cnt.warn + '</td>';
+      h += '<td class="b-score">' + r.score + '</td><td>' + escapeHtml(r.grade.label) + '</td><td>' + r.cnt.fatal + '</td><td>' + r.cnt.warn + '</td><td>' + r.cnt.info + '</td>';
       h += '<td>' + (r.hits.length ? escapeHtml(r.top.join(', ')) + (r.hits.length > 3 ? ' 외 ' + (r.hits.length - 3) + '건' : '') : '—') + '</td>';
       h += '<td><button type="button" class="btn btn-sm batch-load-btn" data-batch-idx="' + r.idx + '">불러오기</button></td></tr>';
     }
@@ -1320,10 +1455,36 @@
   function bindBatch() {
     var bi = $('batchInput');
     if (!bi) return;
-    $('btnBatch').addEventListener('click', runBatch);
+    $('btnBatch').addEventListener('click', function () { runBatch(); });
     if ($('btnBatchCsv')) $('btnBatchCsv').addEventListener('click', downloadBatchCsv);
     if ($('btnBatchPrint')) $('btnBatchPrint').addEventListener('click', printBatch);
     if ($('btnBatchSample')) $('btnBatchSample').addEventListener('click', function () { bi.value = BATCH_SAMPLE; runBatch(); });
+    if ($('batchFile')) $('batchFile').addEventListener('change', function () {
+      var file = this.files && this.files[0]; if (!file) return;
+      var input = this;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var buf = reader.result, txt = '';
+        try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+        catch (e1) { try { txt = new TextDecoder('euc-kr').decode(buf); } catch (e2) { txt = new TextDecoder('utf-8').decode(buf); } }
+        var items = csvToBatchItems(txt);
+        if (!items.length) { showToast('CSV에서 검수할 문구를 찾지 못했습니다. (예: 이름,문구 형식)'); return; }
+        bi.value = items.map(function (it) { return it.name + ',' + it.text; }).join('\n');
+        runBatch(items);
+        showToast('CSV ' + items.length + '건을 불러와 일괄 검수했습니다.');
+      };
+      reader.readAsArrayBuffer(file);
+      input.value = '';
+    });
+    var bf = $('batchFilters');
+    if (bf) bf.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.filter-btn') : null; if (!b) return;
+      batchState.filter = b.getAttribute('data-bfilter') || 'all';
+      var all = bf.querySelectorAll('.filter-btn');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === b);
+      renderBatch();
+    });
+    if ($('batchSearch')) $('batchSearch').addEventListener('input', function () { batchState.query = this.value || ''; renderBatch(); });
     if ($('batchTable')) $('batchTable').addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('.batch-load-btn') : null;
       if (!btn) return;
@@ -1331,10 +1492,391 @@
       var row = null;
       for (var i = 0; i < batchState.rows.length; i++) if (batchState.rows[i].idx === idx) row = batchState.rows[i];
       if (!row) return;
+      if (PACKS[batchState.pack] && state.pack !== batchState.pack) { state.pack = batchState.pack; state.dismissed = {}; state.selectedKey = null; renderPackTabs(); updateChecklistVisibility(); }
+      var dp = $('diffPanel'); if (dp) dp.classList.remove('open');
       editor.value = row.text; state.baselineText = row.text; state.applied = []; state.undoStack = []; state.dismissed = {};
       rescan();
       try { $('editor').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
       showToast('일괄 검수 결과를 편집기로 불러왔습니다.');
+    });
+  }
+
+  /* ══════════ 내 작업공간: 이력함 · 커스텀 규칙/허용어 · 브랜드·심의필 프리셋 · 체크리스트 · 채널 가이드 ══════════
+     게스트에서는 localStorage(STORE)에만 저장하고, 로그인하면 cloud.js 가 같은 저장소를 클라우드와 동기화한다. */
+  var CHANNEL_LABEL = { blog: '네이버 블로그', insta: '인스타그램', store: '스마트스토어', youtube: '유튜브' };
+  function packLabelOf(p) { return (PACKS[p] && PACKS[p].label) || p; }
+  function currentChannel() { var el = $('channelName'); return el ? el.value : ''; }
+  function fmtShort(iso) { try { var d = new Date(iso); if (isNaN(d.getTime())) return ''; function p(n) { return (n < 10 ? '0' : '') + n; } return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); } catch (e) { return ''; } }
+
+  /* ── 채널별 톤 가이드 ── */
+  var guideChannel = 'blog';
+  function setGuideChannel(ch) {
+    if (!CHANNEL_LABEL[ch]) ch = 'blog';
+    guideChannel = ch;
+    var tabs = document.querySelectorAll('#channelTabs .channel-tab');
+    for (var i = 0; i < tabs.length; i++) { var on = tabs[i].getAttribute('data-channel') === ch; tabs[i].classList.toggle('active', on); tabs[i].setAttribute('aria-selected', on ? 'true' : 'false'); }
+    var panels = document.querySelectorAll('.channel-panel');
+    for (var j = 0; j < panels.length; j++) panels[j].classList.toggle('active', panels[j].getAttribute('data-channel-panel') === ch);
+  }
+  function updateChannelHint() {
+    var ch = currentChannel();
+    var hint = $('channelActiveHint');
+    if (hint) hint.textContent = ch ? ('현재 채널: ' + (CHANNEL_LABEL[ch] || ch)) : '채널을 고르면 에디터·리포트에 연동됩니다';
+    if (ch) setGuideChannel(ch);
+  }
+
+  /* ── 업종별 실전 체크리스트 ── */
+  function updateChecklistVisibility() {
+    var pack = state.pack;
+    var blocks = document.querySelectorAll('.checklist[data-check-pack]');
+    for (var i = 0; i < blocks.length; i++) blocks[i].hidden = blocks[i].getAttribute('data-check-pack') !== pack;
+    var lbl = $('checklistPackLabel'); if (lbl) lbl.textContent = packLabelOf(pack);
+    syncChecklistBoxes();
+    updateChecklistProgress();
+  }
+  function checklistBoxes() { return document.querySelectorAll('.checklist[data-check-pack="' + state.pack + '"] input[type=checkbox]'); }
+  function syncChecklistBoxes() {
+    if (!STORE) return;
+    var checks = STORE.getChecks() || {};
+    var all = document.querySelectorAll('.checklist input[type=checkbox][data-chk]');
+    for (var i = 0; i < all.length; i++) all[i].checked = !!checks[all[i].getAttribute('data-chk')];
+  }
+  function updateChecklistProgress() {
+    var boxes = checklistBoxes(), n = 0;
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) n++;
+    var p = $('checklistProgress'); if (p) p.textContent = n + ' / ' + boxes.length + ' 확인';
+  }
+
+  /* ── 검수 이력함 ── */
+  function historyTitleFor(text, client) {
+    var line = String(text || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean)[0] || '';
+    line = line.replace(/\s+/g, ' ').slice(0, 40);
+    if (client) return (client + ' · ' + (line || packLabelOf(state.pack))).slice(0, 80);
+    return line || packLabelOf(state.pack);
+  }
+  function saveHistoryFromCurrent() {
+    if (!STORE) { showToast('로컬 저장소를 사용할 수 없습니다.'); return; }
+    var text = editor.value;
+    if (!text.trim()) { showToast('먼저 검수할 문구를 입력하세요.'); return; }
+    if (!state.scanned) rescan();
+    var active = activeAll();
+    var score = computeScore(active);
+    var g = gradeOf(score, active.length);
+    var counts = { fatal: 0, warn: 0, info: 0 };
+    active.forEach(function (f) { if (counts[f.sev] !== undefined) counts[f.sev]++; });
+    var hasResult = !!(state.baselineText && state.baselineText !== editor.value);
+    var orig = hasResult ? state.baselineText : editor.value;
+    var resultText = hasResult ? editor.value : '';
+    var memo = String(($('histMemo') || {}).value || '').trim().slice(0, 300);
+    var tags = String(($('histTags') || {}).value || '').split(/[,，]/).map(function (s) { return s.trim().slice(0, 24); }).filter(Boolean).slice(0, 10);
+    var client = String(($('clientName') || {}).value || '').trim().slice(0, 60);
+    var media = String(($('mediaName') || {}).value || '').trim().slice(0, 60);
+    var rec = {
+      pack: state.pack, title: historyTitleFor(orig, client), text: orig.slice(0, 20000), resultText: resultText.slice(0, 20000),
+      score: score, grade: g.label, fatal: counts.fatal, warn: counts.warn, info: counts.info, total: active.length,
+      memo: memo, tags: tags, client: client, media: media, channel: currentChannel(),
+      reviewNo: String(($('reviewNo') || {}).value || '').trim().slice(0, 60)
+    };
+    var same = STORE.list('history').filter(function (h) { return h.pack === rec.pack && h.text === rec.text && (h.resultText || '') === (rec.resultText || ''); })[0];
+    if (same) {
+      rec.clientId = same.clientId;
+      if (!rec.memo) rec.memo = same.memo;
+      if (!rec.tags.length) rec.tags = same.tags;
+      STORE.upsert('history', rec);
+      showToast('같은 검수 결과가 이미 있어 이력 정보를 갱신했습니다.');
+    } else {
+      STORE.upsert('history', rec);
+      showToast('검수 이력을 저장했습니다. (이력함에서 언제든 복원)');
+    }
+  }
+  function historyMatches(h, q, pack, grade) {
+    if (pack !== 'all' && h.pack !== pack) return false;
+    if (grade === 'fatal' && !(h.fatal > 0)) return false;
+    if (grade === 'warn' && !((h.fatal + h.warn) > 0)) return false;
+    if (grade === 'safe' && (h.total > 0)) return false;
+    if (q) {
+      var hay = normKey([h.title, h.text, h.resultText, h.memo, (h.tags || []).join(' '), h.client, h.media].join(' '));
+      if (hay.indexOf(normKey(q)) < 0) return false;
+    }
+    return true;
+  }
+  function renderHistory() {
+    var box = $('historyList'); if (!box) return;
+    var all = STORE ? STORE.list('history') : [];
+    var cnt = $('historyCount'); if (cnt) cnt.textContent = all.length ? ('· ' + all.length + '건') : '';
+    if (!all.length) {
+      box.innerHTML = '<div class="empty-state"><b>아직 저장한 검수 이력이 없습니다</b>검수 화면의 <b>이력 저장</b>을 누르면 원문·점수·메모·태그가 여기에 쌓입니다. 게스트에서는 이 브라우저에만 저장됩니다.</div>';
+      return;
+    }
+    var q = String(($('histSearch') || {}).value || '').trim();
+    var pack = ($('histPackFilter') && $('histPackFilter').value) || 'all';
+    var grade = ($('histGradeFilter') && $('histGradeFilter').value) || 'all';
+    var list = all.filter(function (h) { return historyMatches(h, q, pack, grade); }).sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+    if (!list.length) { box.innerHTML = '<div class="empty-state small"><b>조건에 맞는 이력이 없습니다</b>검색어나 필터를 바꿔 보세요.</div>'; return; }
+    var h = '';
+    list.forEach(function (it) {
+      var gradeCls = it.fatal > 0 ? 'fatal' : ((it.warn > 0) ? 'warn' : 'info');
+      h += '<article class="hist-item" data-hist-id="' + escapeHtml(it.clientId) + '">' +
+        '<div class="hist-top"><span class="sev-pill ' + gradeCls + '">' + escapeHtml(it.grade || (it.total > 0 ? '주의' : '양호')) + '</span>' +
+        '<span class="hist-pack">' + escapeHtml(packLabelOf(it.pack)) + '</span>' +
+        '<span class="hist-score">위험도 <b>' + it.score + '</b></span>' +
+        '<time class="hist-time">' + escapeHtml(fmtShort(it.createdAt)) + '</time></div>' +
+        '<button type="button" class="hist-title" data-hist-load="' + escapeHtml(it.clientId) + '">' + escapeHtml(it.title || historyTitleFor(it.text, it.client)) + '</button>' +
+        '<div class="hist-snippet">' + escapeHtml(String(it.resultText || it.text || '').replace(/\s+/g, ' ').slice(0, 110)) + '</div>' +
+        '<div class="hist-counts">치명 ' + (it.fatal || 0) + ' · 주의 ' + (it.warn || 0) + ' · 권장 ' + (it.info || 0) + ' · 총 ' + (it.total || 0) + '건' + (it.resultText ? ' · 수정본 포함' : '') + '</div>' +
+        ((it.tags && it.tags.length) ? '<div class="hist-tags">' + it.tags.map(function (t) { return '<span class="hist-tag">#' + escapeHtml(t) + '</span>'; }).join('') + '</div>' : '') +
+        (it.memo ? '<div class="hist-memo">' + escapeHtml(it.memo) + '</div>' : '') +
+        '<div class="hist-actions"><button type="button" class="btn btn-sm btn-accent" data-hist-load="' + escapeHtml(it.clientId) + '">에디터에 복원</button>' +
+        '<button type="button" class="btn btn-sm" data-hist-del="' + escapeHtml(it.clientId) + '">삭제</button></div>' +
+        '</article>';
+    });
+    box.innerHTML = h;
+  }
+  function loadHistory(id) {
+    var rec = STORE ? STORE.find('history', id) : null; if (!rec || rec.deleted) return;
+    state.dismissed = {}; state.selectedKey = null; state.applied = []; state.undoStack = []; state.aiFindings = []; state.aiSummary = ''; state.aiError = '';
+    clearAiResult();
+    if (PACKS[rec.pack]) state.pack = rec.pack;
+    renderPackTabs(); updateChecklistVisibility();
+    var cur = rec.resultText ? rec.resultText : rec.text;
+    var dp = $('diffPanel'); if (dp) dp.classList.remove('open');
+    editor.value = cur;
+    state.baselineText = (rec.text && rec.text !== cur) ? rec.text : cur;
+    if ($('clientName')) $('clientName').value = rec.client || '';
+    if ($('mediaName')) $('mediaName').value = rec.media || '';
+    if ($('channelName')) $('channelName').value = rec.channel || '';
+    if ($('reviewNo')) $('reviewNo').value = rec.reviewNo || '';
+    if ($('histMemo')) $('histMemo').value = rec.memo || '';
+    if ($('histTags')) $('histTags').value = (rec.tags || []).join(', ');
+    updateChannelHint();
+    state.filter = 'all'; setFilterButtons();
+    rescan();
+    if (rec.text && rec.text !== cur) { if (dp) dp.classList.add('open'); renderDiff(); }
+    try { var el = $('editor'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    showToast('이력을 불러와 에디터에 복원했습니다.');
+  }
+
+  /* ── 커스텀 규칙 · 허용어 ── */
+  function termChipHtml(t) {
+    var kindCls = t.kind === 'allow' ? 'allow' : 'block';
+    var scope = t.pack === 'all' ? '모든 업종' : packLabelOf(t.pack);
+    return '<span class="term-chip ' + kindCls + '" data-term-id="' + escapeHtml(t.clientId) + '">' +
+      '<span class="term-kind">' + (t.kind === 'allow' ? '허용어' : '금칙어') + '</span>' +
+      '<b class="term-text">' + escapeHtml(t.term) + '</b>' +
+      '<span class="term-scope">' + escapeHtml(scope) + '</span>' +
+      '<button type="button" class="term-del" data-term-del="' + escapeHtml(t.clientId) + '" aria-label="' + escapeHtml(t.term) + ' 삭제">×</button></span>';
+  }
+  function renderTerms() {
+    var box = $('termList'); if (!box) return;
+    var terms = STORE ? STORE.list('terms') : [];
+    var blocks = terms.filter(function (t) { return t.kind !== 'allow'; });
+    var allows = terms.filter(function (t) { return t.kind === 'allow'; });
+    var cnt = $('termCount'); if (cnt) cnt.textContent = terms.length ? ('· ' + terms.length + '개') : '';
+    if (!terms.length) { box.innerHTML = '<div class="empty-state small"><b>등록된 커스텀 규칙이 없습니다</b>비어 있으면 기본 331규칙만으로 검수합니다.</div>'; return; }
+    var h = '<div class="term-group"><div class="term-group-title">금칙어 <span>' + blocks.length + '</span></div><div class="term-chips">' + (blocks.length ? blocks.map(termChipHtml).join('') : '<span class="hint">없음</span>') + '</div></div>';
+    h += '<div class="term-group"><div class="term-group-title">허용어(화이트리스트) <span>' + allows.length + '</span></div><div class="term-chips">' + (allows.length ? allows.map(termChipHtml).join('') : '<span class="hint">없음</span>') + '</div></div>';
+    box.innerHTML = h;
+  }
+  function addTermFromForm() {
+    if (!STORE) return;
+    var inp = $('termInput'); if (!inp) return;
+    var term = String(inp.value || '').trim().slice(0, 60);
+    if (!term) { showToast('추가할 단어나 문구를 입력하세요.'); inp.focus(); return; }
+    var kind = ($('termKind') && $('termKind').value === 'allow') ? 'allow' : 'block';
+    var pack = ($('termPack') && $('termPack').value) || 'all';
+    var ex = STORE.list('terms').filter(function (t) { return t.kind === kind && t.pack === pack && normKey(t.term) === normKey(term); })[0];
+    if (ex) { showToast('이미 등록된 항목입니다.'); return; }
+    inp.value = '';
+    STORE.upsert('terms', { kind: kind, term: term, pack: pack, note: '' });
+    showToast(kind === 'allow' ? '허용어를 추가했습니다. 이 표현은 지적에서 제외됩니다.' : '커스텀 금칙어를 추가했습니다. 기본 331규칙과 함께 즉시 반영됩니다.');
+  }
+
+  /* ── 브랜드 · 심의필 프리셋 ── */
+  function renderPresets() {
+    var box = $('presetList'); if (!box) return;
+    var list = STORE ? STORE.list('presets') : [];
+    var cnt = $('presetCount'); if (cnt) cnt.textContent = list.length ? ('· ' + list.length + '개') : '';
+    if (!list.length) { box.innerHTML = '<div class="empty-state small"><b>저장된 프리셋이 없습니다</b>자주 쓰는 기관명·심의필 번호·채널을 저장해 두면 한 번에 불러올 수 있습니다.</div>'; return; }
+    list.sort(function (a, b) { return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); });
+    var h = '';
+    list.forEach(function (p) {
+      h += '<div class="preset-item" data-preset-id="' + escapeHtml(p.clientId) + '">' +
+        '<div class="preset-main"><div class="preset-name">' + escapeHtml(p.name) + '</div>' +
+        '<div class="preset-meta"><span class="sev-pill info">' + escapeHtml(packLabelOf(p.pack)) + '</span>' +
+        (p.client ? ' <span>' + escapeHtml(p.client) + '</span>' : '') +
+        (p.reviewNo ? ' · <span>' + escapeHtml(p.reviewNo) + '</span>' : '') +
+        (p.channel ? ' · <span>' + escapeHtml(CHANNEL_LABEL[p.channel] || p.channel) + '</span>' : '') +
+        (p.memo ? ' · <span>' + escapeHtml(p.memo) + '</span>' : '') + '</div></div>' +
+        '<div class="preset-actions"><button type="button" class="btn btn-sm btn-accent" data-preset-load="' + escapeHtml(p.clientId) + '">불러오기</button>' +
+        '<button type="button" class="btn btn-sm" data-preset-del="' + escapeHtml(p.clientId) + '">삭제</button></div></div>';
+    });
+    box.innerHTML = h;
+  }
+  function savePresetFromForm() {
+    if (!STORE) return;
+    var name = String(($('presetName') || {}).value || '').trim().slice(0, 80);
+    var client = String(($('presetClient') || {}).value || '').trim().slice(0, 60);
+    var pack = ($('presetPack') && $('presetPack').value) || state.pack;
+    var reviewNo = String(($('presetReviewNo') || {}).value || '').trim().slice(0, 60);
+    var channel = ($('presetChannel') && $('presetChannel').value) || '';
+    var memo = String(($('presetMemo') || {}).value || '').trim().slice(0, 200);
+    if (!name) name = (client || packLabelOf(pack)) + (channel ? ' · ' + (CHANNEL_LABEL[channel] || channel) : '');
+    var ex = STORE.list('presets').filter(function (p) { return normKey(p.name) === normKey(name); })[0];
+    var rec = { name: name, client: client, pack: pack, reviewNo: reviewNo, channel: channel, memo: memo };
+    if (ex) rec.clientId = ex.clientId;
+    STORE.upsert('presets', rec);
+    if ($('presetName')) $('presetName').value = '';
+    showToast(ex ? '프리셋을 업데이트했습니다.' : '프리셋을 저장했습니다.');
+  }
+  function loadPreset(id) {
+    var p = STORE ? STORE.find('presets', id) : null; if (!p || p.deleted) return;
+    if (PACKS[p.pack] && state.pack !== p.pack) { state.pack = p.pack; state.dismissed = {}; state.selectedKey = null; renderPackTabs(); updateChecklistVisibility(); }
+    if ($('clientName')) $('clientName').value = p.client || '';
+    if ($('channelName')) $('channelName').value = p.channel || '';
+    if ($('reviewNo')) $('reviewNo').value = p.reviewNo || '';
+    if (p.channel && CHANNEL_LABEL[p.channel]) setGuideChannel(p.channel);
+    updateChannelHint();
+    var hint = $('activePresetHint');
+    if (hint) {
+      hint.hidden = false;
+      hint.innerHTML = '<b>적용 중:</b> ' + escapeHtml(p.name) + (p.client ? ' · ' + escapeHtml(p.client) : '') + (p.reviewNo ? ' · 심의필 ' + escapeHtml(p.reviewNo) : '') + (p.channel ? ' · ' + escapeHtml(CHANNEL_LABEL[p.channel] || p.channel) : '') + (p.memo ? ' · ' + escapeHtml(p.memo) : '');
+    }
+    if (editor.value.trim()) rescan(); else render();
+    showToast('프리셋 "' + p.name + '"을 불러왔습니다.');
+  }
+
+  /* ── JSON 백업 · 게스트 초기화 ── */
+  function downloadBlob(filename, text, mime) {
+    var blob = new Blob([text], { type: mime || 'application/json;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} a.remove(); }, 800);
+  }
+  function exportBackup() {
+    if (!STORE) return;
+    var data = STORE.exportBackup();
+    var stamp = nowLabel().replace(/[-: ]/g, '').slice(0, 12);
+    downloadBlob('adcheck-backup-' + stamp + '.json', JSON.stringify(data, null, 1), 'application/json;charset=utf-8');
+    showToast('JSON 백업 파일을 내려받았습니다. (이력 ' + STORE.list('history').length + ' · 규칙 ' + STORE.list('terms').length + ' · 프리셋 ' + STORE.list('presets').length + ')');
+  }
+  function importBackupText(txt) {
+    if (!STORE) return null;
+    var obj;
+    try { obj = JSON.parse(String(txt || '')); } catch (e) { showToast('백업 파일을 읽을 수 없습니다. (JSON 형식 오류)'); return null; }
+    if (!obj || typeof obj !== 'object') { showToast('백업 파일 형식이 올바르지 않습니다.'); return null; }
+    var res = STORE.importBackup(obj);
+    renderHistory(); renderTerms(); renderPresets(); syncChecklistBoxes(); updateChecklistProgress();
+    if (editor.value.trim()) rescan(); else render();
+    showToast('백업을 가져왔습니다. (추가 ' + res.added + ' · 갱신 ' + res.updated + ' · 건너뜀 ' + res.skipped + ')');
+    return res;
+  }
+  function importBackupFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () { importBackupText(reader.result); };
+    reader.onerror = function () { showToast('백업 파일을 읽지 못했습니다.'); };
+    reader.readAsText(file);
+  }
+
+  function initWorkspace() {
+    if ($('btnSaveHistory')) $('btnSaveHistory').addEventListener('click', saveHistoryFromCurrent);
+    if ($('btnSaveHistory2')) $('btnSaveHistory2').addEventListener('click', saveHistoryFromCurrent);
+    if ($('historyList')) $('historyList').addEventListener('click', function (e) {
+      var t = e.target;
+      var del = t.closest ? t.closest('[data-hist-del]') : null;
+      if (del) {
+        var did = del.getAttribute('data-hist-del');
+        if (window.confirm('이 이력을 삭제할까요? (로그인 상태면 다른 기기에서도 삭제됩니다)')) {
+          STORE.remove('history', did);
+          showToast('이력을 삭제했습니다.');
+        }
+        return;
+      }
+      var load = t.closest ? t.closest('[data-hist-load]') : null;
+      if (load) { loadHistory(load.getAttribute('data-hist-load')); return; }
+      var item = t.closest ? t.closest('.hist-item') : null;
+      if (item && !(t.closest && t.closest('button'))) loadHistory(item.getAttribute('data-hist-id'));
+    });
+    if ($('histSearch')) $('histSearch').addEventListener('input', renderHistory);
+    if ($('histPackFilter')) $('histPackFilter').addEventListener('change', renderHistory);
+    if ($('histGradeFilter')) $('histGradeFilter').addEventListener('change', renderHistory);
+
+    if ($('btnAddTerm')) $('btnAddTerm').addEventListener('click', addTermFromForm);
+    if ($('termInput')) $('termInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addTermFromForm(); } });
+    if ($('termList')) $('termList').addEventListener('click', function (e) {
+      var del = e.target.closest ? e.target.closest('[data-term-del]') : null; if (!del) return;
+      STORE.remove('terms', del.getAttribute('data-term-del'));
+      showToast('규칙을 삭제했습니다. 기본 엔진 기준으로 다시 검수합니다.');
+    });
+
+    if ($('btnSavePreset')) $('btnSavePreset').addEventListener('click', savePresetFromForm);
+    if ($('btnPresetFill')) $('btnPresetFill').addEventListener('click', function () {
+      if ($('presetClient')) $('presetClient').value = ($('clientName') || {}).value || '';
+      if ($('presetPack')) $('presetPack').value = state.pack;
+      if ($('presetReviewNo')) $('presetReviewNo').value = ($('reviewNo') || {}).value || '';
+      if ($('presetChannel')) $('presetChannel').value = currentChannel();
+      if ($('presetName') && !$('presetName').value) $('presetName').value = (($('clientName') || {}).value || packLabelOf(state.pack)) + (currentChannel() ? ' · ' + (CHANNEL_LABEL[currentChannel()] || currentChannel()) : '');
+      showToast('현재 입력값을 프리셋 양식에 채웠습니다. 이름을 정하고 저장하세요.');
+    });
+    if ($('presetList')) $('presetList').addEventListener('click', function (e) {
+      var t = e.target;
+      var del = t.closest ? t.closest('[data-preset-del]') : null;
+      if (del) { STORE.remove('presets', del.getAttribute('data-preset-del')); showToast('프리셋을 삭제했습니다.'); return; }
+      var load = t.closest ? t.closest('[data-preset-load]') : null;
+      if (load) loadPreset(load.getAttribute('data-preset-load'));
+    });
+
+    if ($('btnBackupExport')) $('btnBackupExport').addEventListener('click', exportBackup);
+    if ($('backupFile')) $('backupFile').addEventListener('change', function () { var f = this.files && this.files[0]; if (f) importBackupFile(f); this.value = ''; });
+    if ($('btnGuestReset')) $('btnGuestReset').addEventListener('click', function () {
+      if (window.ADCHECK_CLOUD_API && window.ADCHECK_CLOUD_API.isSignedIn && window.ADCHECK_CLOUD_API.isSignedIn()) { showToast('로그인 중에는 게스트 초기화를 쓸 수 없습니다. 로그아웃 후 이용하세요.'); return; }
+      if (!window.confirm('이 브라우저에 저장된 이력·커스텀 규칙·프리셋·체크리스트를 모두 지울까요? (클라우드 데이터는 유지됩니다)')) return;
+      STORE.clearAll();
+      if ($('histMemo')) $('histMemo').value = '';
+      if ($('histTags')) $('histTags').value = '';
+      syncChecklistBoxes();
+      updateChecklistProgress();
+      render();
+      showToast('게스트 데이터를 초기화했습니다.');
+    });
+
+    /* 체크리스트 */
+    var chkCard = $('checklistCard');
+    if (chkCard) {
+      chkCard.addEventListener('change', function (e) {
+        var box = e.target;
+        if (!box || !box.getAttribute) return;
+        var id = box.getAttribute('data-chk'); if (!id) return;
+        STORE.setCheck(id, !!box.checked);
+        updateChecklistProgress();
+      });
+      if ($('btnChecklistReset')) $('btnChecklistReset').addEventListener('click', function () {
+        STORE.clearChecks(state.pack); syncChecklistBoxes(); updateChecklistProgress(); showToast('이 업종의 체크를 초기화했습니다.');
+      });
+    }
+    /* 채널 가이드 */
+    if ($('channelTabs')) $('channelTabs').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.channel-tab') : null; if (!b) return;
+      setGuideChannel(b.getAttribute('data-channel'));
+    });
+    if ($('channelCard')) $('channelCard').addEventListener('click', function (e) {
+      var s = e.target.closest ? e.target.closest('[data-set-channel]') : null; if (!s) return;
+      var ch = s.getAttribute('data-set-channel');
+      if ($('channelName')) $('channelName').value = ch;
+      updateChannelHint(); setGuideChannel(ch);
+      showToast('현재 채널을 ' + (CHANNEL_LABEL[ch] || ch) + '(으)로 설정했습니다.');
+    });
+    if ($('channelName')) $('channelName').addEventListener('change', updateChannelHint);
+
+    /* 저장소 변경(로컬 저장·클라우드 동기화) → 화면 갱신 */
+    document.addEventListener('adcheck:datachanged', function (e) {
+      var t = e.detail && e.detail.table;
+      var reason = e.detail && e.detail.reason;
+      if (!t || t === 'history') renderHistory();
+      if (!t || t === 'terms') { renderTerms(); if (t === 'terms' && reason !== 'clear' && editor.value.trim() && state.scanned) rescan(); }
+      if (!t || t === 'presets') renderPresets();
+      if (!t && reason === 'sync' && editor.value.trim() && state.scanned) rescan();   /* 다른 기기에서 규칙이 바뀌면 즉시 재검수 */
     });
   }
 
@@ -1370,8 +1912,21 @@
 
   bindBatch();
   renderPackTabs();
+  initWorkspace();
+  renderHistory();
+  renderTerms();
+  renderPresets();
+  updateChannelHint();
+  updateChecklistVisibility();
   render();
   initFromQuery();
+
+  window.ADCHECK_APP = {
+    exportBackup: exportBackup, importBackupText: importBackupText, importBackupFile: importBackupFile,
+    saveHistory: saveHistoryFromCurrent, loadHistory: loadHistory, addTerm: addTermFromForm,
+    savePreset: savePresetFromForm, loadPreset: loadPreset,
+    renderHistory: renderHistory, renderTerms: renderTerms, renderPresets: renderPresets
+  };
 
   // 테스트/검증용 메타 (읽기 전용 정보)
   window.__ADCHECK_META__ = {
@@ -1382,7 +1937,9 @@
     idsUnique: (function () { var seen = {}, dup = 0; RULES.forEach(function (r) { if (seen[r.id]) dup++; seen[r.id] = 1; }); return dup === 0; })(),
     sevCounts: (function () { var c = { fatal: 0, warn: 0, info: 0 }; RULES.forEach(function (r) { c[r.sev] = (c[r.sev] || 0) + 1; }); return c; })(),
     engine: ENGINE ? ENGINE.version : null,
-    api: { scanText: scanText, state: state, computeScore: computeScore, loadSample: loadSample, setPack: setPack, copyEditorText: copyEditorText, runBatch: runBatch, batchState: batchState, toneVariant: toneVariant, extractReviewMarks: extractReviewMarks }
+    api: { scanText: scanText, state: state, computeScore: computeScore, loadSample: loadSample, setPack: setPack, copyEditorText: copyEditorText, runBatch: runBatch, batchState: batchState, toneVariant: toneVariant, extractReviewMarks: extractReviewMarks,
+      saveHistoryFromCurrent: saveHistoryFromCurrent, loadHistory: loadHistory, addTermFromForm: addTermFromForm, savePresetFromForm: savePresetFromForm, loadPreset: loadPreset,
+      exportBackup: exportBackup, importBackupText: importBackupText, parseCsvRows: parseCsvRows, csvToBatchItems: csvToBatchItems, addCustomFindings: addCustomFindings }
   };
 })();
 
